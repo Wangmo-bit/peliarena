@@ -33,11 +33,11 @@ const FORBIDDEN_SVG_ELEMENTS = new Set([
   "video"
 ]);
 
+/* defs/symbol are deliberately not skipped: a referenced full-canvas white
+   rect there still paints the canvas. Skipping it would pass a known regression. */
 const NON_RENDERED_SVG_CONTAINERS = new Set([
-  "defs",
   "clippath",
   "mask",
-  "symbol",
   "pattern",
   "marker",
   "lineargradient",
@@ -112,7 +112,7 @@ function optionalIso(value, label) {
     throw new CatalogError(`${label} must be an ISO date string or null`);
   }
   const match = value.match(
-    /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:\d{2})?)?$/
+    /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d{1,9})?)?(?:(Z)|([+-])(\d{2}):?(\d{2}))?)?$/
   );
   if (!match) {
     throw new CatalogError(`${label} must be an ISO date string or null`);
@@ -129,7 +129,9 @@ function optionalIso(value, label) {
     day > (month === 2 && leap ? 29 : daysInMonth[month - 1]) ||
     (match[4] !== undefined && Number(match[4]) > 23) ||
     (match[5] !== undefined && Number(match[5]) > 59) ||
-    (match[6] !== undefined && Number(match[6]) > 59)
+    (match[6] !== undefined && Number(match[6]) > 59) ||
+    (match[9] !== undefined && Number(match[9]) > 23) ||
+    (match[10] !== undefined && Number(match[10]) > 59)
   ) {
     throw new CatalogError(`${label} must be an ISO date string or null`);
   }
@@ -196,10 +198,14 @@ function parseCssDeclarations(css) {
 }
 
 function lastCssValue(declarations, names) {
-  for (let index = declarations.length - 1; index >= 0; index -= 1) {
-    if (names.includes(declarations[index].name)) return declarations[index].value;
+  let important = null;
+  let normal = null;
+  for (const declaration of declarations) {
+    if (!names.includes(declaration.name)) continue;
+    if (/\s*!important\s*$/i.test(declaration.value)) important = declaration.value;
+    else normal = declaration.value;
   }
-  return null;
+  return important ?? normal;
 }
 
 function isTransparentPaint(value, { cssWide = false } = {}) {

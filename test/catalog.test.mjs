@@ -218,6 +218,25 @@ test("live optional metadata normalizes absent fields but keeps zero and rejects
   assert.equal(zero.entries[0].durationMs, 0);
   assert.equal(zero.entries[0].generatedAt, "2026-10-28T12:00:00.000Z");
 
+  const extended = liveCatalog();
+  extended.versions[0].createdAt = "2026-10-28T12:00:00.123456789+0800";
+  extended.entries[0].generatedAt = "2026-10-28T12:00:00.123456Z";
+  extended.entries[1].generatedAt = "2026-10-28T12:00:00.123456+08:00";
+  const extendedShape = validateCatalogShape(extended);
+  assert.equal(
+    extendedShape.versions[0].createdAt,
+    "2026-10-28T12:00:00.123456789+0800",
+    "valid compact offsets and nanosecond fractions must be preserved verbatim"
+  );
+  assert.equal(
+    extendedShape.entries[0].generatedAt,
+    "2026-10-28T12:00:00.123456Z"
+  );
+  assert.equal(
+    extendedShape.entries[1].generatedAt,
+    "2026-10-28T12:00:00.123456+08:00"
+  );
+
   const demo = shapeCatalog(4);
   for (const entry of demo.entries) {
     delete entry.provider;
@@ -236,6 +255,31 @@ test("live optional metadata normalizes absent fields but keeps zero and rejects
     ["numeric date", (data) => { data.entries[0].generatedAt = 0; }, /ISO date string/],
     ["non-date string", (data) => { data.entries[0].generatedAt = "0"; }, /ISO date string/],
     ["impossible date", (data) => { data.entries[0].generatedAt = "2026-02-30"; }, /ISO date string/],
+    [
+      "too many fractional digits",
+      (data) => { data.entries[0].generatedAt = "2026-10-28T12:00:00.1234567890Z"; },
+      /ISO date string/
+    ],
+    [
+      "offset hour out of range",
+      (data) => { data.entries[0].generatedAt = "2026-10-28T12:00:00+2400"; },
+      /ISO date string/
+    ],
+    [
+      "offset minute out of range",
+      (data) => { data.entries[0].generatedAt = "2026-10-28T12:00:00+0860"; },
+      /ISO date string/
+    ],
+    [
+      "offset hour out of range with colon",
+      (data) => { data.entries[0].generatedAt = "2026-10-28T12:00:00+25:00"; },
+      /ISO date string/
+    ],
+    [
+      "incomplete offset",
+      (data) => { data.entries[0].generatedAt = "2026-10-28T12:00:00+08"; },
+      /ISO date string/
+    ],
     ["bad version date", (data) => { data.versions[0].createdAt = "2026-13-01"; }, /ISO date string/],
     ["numeric provider", (data) => { data.entries[0].provider = 7; }, /string or null/],
     ["boolean harness", (data) => { data.entries[0].harness = false; }, /string or null/]
@@ -539,6 +583,116 @@ test("SVG XML gate accepts real prologs and rejects disguised references and bac
   for (const [label, text, pattern] of invalid) {
     expectCatalogError(() => validateSvg(text, label, { demo: true }), pattern);
   }
+});
+
+test("defs/symbol backgrounds and inline !important priority are checked", () => {
+  const withTail = (tail) => VALID_SVG.replace("</svg>", `${tail}</svg>`);
+  const transparentDefs = withTail(
+    '<defs><rect id="bg" width="100%" height="100%" fill="none"></rect></defs>' +
+      '<use href="#bg"></use>'
+  );
+  assert.doesNotThrow(() => validateSvg(transparentDefs, "transparent-defs.svg", { demo: true }));
+
+  const invalid = [
+    [
+      "referenced defs white background",
+      withTail(
+        '<defs><rect id="bg" width="100%" height="100%" fill="#fff"></rect></defs>' +
+          '<use href="#bg"></use>'
+      ),
+      /full-canvas background/
+    ],
+    [
+      "referenced symbol white background",
+      withTail(
+        '<symbol id="bg"><rect width="100%" height="100%" fill="white"></rect></symbol>' +
+          '<use href="#bg"></use>'
+      ),
+      /full-canvas background/
+    ],
+    [
+      "important root background wins over later normal transparent",
+      VALID_SVG.replace(
+        "<svg ",
+        '<svg style="background:#fff!important;background-color:transparent" '
+      ),
+      /full-canvas background/
+    ],
+    [
+      "important fill wins over later normal none",
+      withTail(
+        '<rect width="100%" height="100%" style="fill:#fff!important;fill:none"></rect>'
+      ),
+      /full-canvas background/
+    ],
+    [
+      "important display block wins over later normal none",
+      withTail(
+        '<rect width="100%" height="100%" fill="#fff" ' +
+          'style="display:block!important;display:none"></rect>'
+      ),
+      /full-canvas background/
+    ],
+    [
+      "important opacity one wins over later normal zero",
+      withTail(
+        '<rect width="100%" height="100%" fill="#fff" ' +
+          'style="opacity:1!important;opacity:0"></rect>'
+      ),
+      /full-canvas background/
+    ]
+  ];
+  for (const [label, text, pattern] of invalid) {
+    expectCatalogError(() => validateSvg(text, label, { demo: true }), pattern);
+  }
+
+  const allowed = [
+    [
+      "important transparent root background",
+      VALID_SVG.replace(
+        "<svg ",
+        '<svg style="background:transparent!important;background-color:#fff" '
+      )
+    ],
+    [
+      "important transparent fill",
+      withTail(
+        '<rect width="100%" height="100%" style="fill:none!important;fill:#fff"></rect>'
+      )
+    ],
+    [
+      "important display none",
+      withTail(
+        '<rect width="100%" height="100%" fill="#fff" ' +
+          'style="display:none!important;display:block"></rect>'
+      )
+    ],
+    [
+      "important zero opacity",
+      withTail(
+        '<rect width="100%" height="100%" fill="#fff" ' +
+          'style="opacity:0!important;opacity:1"></rect>'
+      )
+    ]
+  ];
+  for (const [label, text] of allowed) {
+    assert.doesNotThrow(() => validateSvg(text, label, { demo: true }), label);
+  }
+
+  const importantReducedMotion = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 80">
+    <style>
+      @keyframes spin { to { opacity: .2 } }
+      [data-peli-wheel] { animation: spin 2s infinite !important; }
+      @media (prefers-reduced-motion: reduce) {
+        [data-peli-wheel] { animation: none !important; }
+      }
+    </style>
+    <circle data-peli-wheel="1" data-peli-spokes="1" cx="4" cy="5" r="2"/>
+    <path data-peli-leg="1" d="M0 0"/>
+  </svg>`;
+  assert.doesNotThrow(() => validateSvg(importantReducedMotion, "important-motion.svg", {
+    demo: true
+  }));
 });
 
 test("loadCatalog checks the real SVG files and refuses unreferenced artwork", async (t) => {
