@@ -5,7 +5,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import path from "node:path";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import { access, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { createPeliarenaServer } from "../server/http.mjs";
@@ -386,4 +387,121 @@ test("HTTP resumes the active round per device+version and meta describes the de
   assert.equal(typeof board1.data.updatedAt, "string");
   assert.match(board1.data.updatedAt, /^\d{4}-\d{2}-\d{2}T/);
   assert.equal(typeof board2.data.updatedAt, "string");
+});
+
+test("factory data root owns catalogue, SQLite and art while web stays in the checkout", async (t) => {
+  const dataRoot = await mkdtemp(path.join(tmpdir(), "peliarena-p3-root-"));
+  t.after(() => rm(dataRoot, { recursive: true, force: true }));
+  await mkdir(path.join(dataRoot, "data", "svg"), { recursive: true });
+
+  const liveA = Buffer.from(`\uFEFF<?xml version="1.0" encoding="UTF-8"?>
+<!-- isolated live fixture with a simple doctype -->
+<!DOCTYPE svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20">
+  <style>@keyframes pulse { 50% { opacity: .5; } }
+    .pulse { animation: pulse 1s infinite; }
+    @media (prefers-reduced-motion: reduce) { .pulse { animation: none; } }
+  </style>
+  <circle class="pulse" cx="10" cy="10" r="5"/>
+</svg>
+`, "utf8");
+  const liveB = Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20">
+  <style>@keyframes bob { 50% { transform: translateY(-1px); } }
+    .bob { animation: bob 1s infinite; }
+    @media (prefers-reduced-motion: reduce) { .bob { animation: none; } }
+  </style>
+  <rect class="bob" x="2" y="2" width="4" height="4"/>
+</svg>
+`, "utf8");
+  await writeFile(path.join(dataRoot, "data", "svg", "live-a.svg"), liveA);
+  await writeFile(path.join(dataRoot, "data", "svg", "live-b.svg"), liveB);
+  await writeFile(
+    path.join(dataRoot, "data", "catalog.json"),
+    JSON.stringify({
+      mode: "live",
+      versions: [{ id: "v1", prompt: "A real isolated prompt" }],
+      entries: [
+        {
+          id: "live-a",
+          versionId: "v1",
+          name: "Real A",
+          kind: "model-generated",
+          svgFile: "data/svg/live-a.svg"
+        },
+        {
+          id: "live-b",
+          versionId: "v1",
+          name: "Real B",
+          kind: "model-generated",
+          durationMs: 0,
+          svgFile: "data/svg/live-b.svg"
+        }
+      ],
+      config: {}
+    })
+  );
+
+  const server = await createPeliarenaServer({ root: dataRoot });
+  const port = await listen(server);
+  const base = `http://127.0.0.1:${port}`;
+  t.after(() => closeServer(server));
+
+  const meta = await fetch(`${base}/api/meta`).then((response) => response.json());
+  assert.equal(meta.mode, "live");
+  assert.deepEqual(meta.counts, { entries: 2, matchesPerRound: 1 });
+  assert.equal(meta.config.music.artist, "Fupi");
+
+  const page = await fetch(`${base}/`);
+  assert.equal(page.status, 200);
+  assert.match(await page.text(), /<!doctype html>/i);
+  const webAsset = await fetch(`${base}/web/styles/tokens.css`);
+  assert.equal(webAsset.status, 200);
+  const vendorAsset = await fetch(`${base}/web/vendor/qrcode.mjs`);
+  assert.equal(vendorAsset.status, 200, "vendor files stay in the application checkout");
+
+  const directArt = Buffer.from(
+    await fetch(`${base}/data/svg/live-a.svg`).then((response) => response.arrayBuffer())
+  );
+  assert.deepEqual(directArt, liveA, "static data-root art must keep its exact bytes");
+  const entryArt = Buffer.from(
+    await fetch(`${base}/api/entries/live-a/art`).then((response) => response.arrayBuffer())
+  );
+  assert.deepEqual(entryArt, liveA, "entry art must come from the factory data root");
+
+  const zeroDuration = await fetch(`${base}/api/entries/live-b`).then((response) =>
+    response.json()
+  );
+  assert.equal(zeroDuration.entry.durationMs, 0, "a real zero must not become null");
+  assert.equal(zeroDuration.entry.provider, null);
+
+  const client = makeClient(base);
+  const created = await client.request("/api/session", {
+    method: "POST",
+    body: { versionId: "v1" }
+  });
+  assert.equal(created.response.status, 200, created.text);
+  const anonymousArt = await Promise.all(
+    [created.data.session.pair.left.artUrl, created.data.session.pair.right.artUrl].map(
+      async (url) => {
+        const body = Buffer.from(
+          await fetch(`${base}${url}`).then((response) => response.arrayBuffer())
+        );
+        return createHash("sha256").update(body).digest("hex");
+      }
+    )
+  );
+  const expectedHashes = [liveA, liveB].map((body) =>
+    createHash("sha256").update(body).digest("hex")
+  );
+  assert.deepEqual(new Set(anonymousArt), new Set(expectedHashes));
+
+  await access(path.join(dataRoot, ".data", "peliarena-live.sqlite"));
+
+  await writeFile(path.join(dataRoot, "outside.svg"), liveB);
+  await symlink(
+    path.join(dataRoot, "outside.svg"),
+    path.join(dataRoot, "data", "svg", "escape.svg")
+  );
+  const escaped = await fetch(`${base}/data/svg/escape.svg`);
+  assert.equal(escaped.status, 404, "realpath boundary must reject symlinks outside data/svg");
 });

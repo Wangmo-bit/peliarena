@@ -13,6 +13,7 @@
     "test": "node --test test/catalog.test.mjs test/css.test.mjs test/game.test.mjs test/store.test.mjs test/api.test.mjs test/share.test.mjs test/qr.test.mjs tests/game.test.cjs"
   },
   "dependencies": {
+    "@xmldom/xmldom": "0.9.12",
     "qrcode-generator": "2.0.4"
   },
   "devDependencies": {

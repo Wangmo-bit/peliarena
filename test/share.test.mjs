@@ -199,11 +199,51 @@ test("leaderboard separates daily movement and uses Shanghai midnight baseline",
   assert.ok(board.data.entries.every((entry) => entry.movement !== "new"));
   assert.ok(board.data.entries.some((entry) => typeof entry.movement === "number"));
   assert.ok(board.data.entries.every((entry) => entry.matches > 0));
+  assert.ok(
+    board.data.entries.every((entry) => Number.isInteger(entry.baselineRank)),
+    "entries with a previous-day baseline must expose its numeric rank"
+  );
   assert.equal(
     board.data.entries.reduce((sum, entry) => sum + entry.score, 0),
     0
   );
   assert.ok(board.data.updatedAt);
+});
+
+test("NEW leaderboard and detail rows expose baselineRank=null", async (t) => {
+  const catalog = await loadCatalog(ROOT);
+  const dir = await mkdtemp(path.join(tmpdir(), "peliarena-p3-new-rank-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const clock = Date.parse("2026-10-28T01:00:00+08:00");
+  const store = openStore({
+    file: path.join(dir, "new-rank.sqlite"),
+    now: () => clock
+  });
+  const server = await createPeliarenaServer({ root: ROOT, catalog, store });
+  const port = await listen(server);
+  const base = `http://127.0.0.1:${port}`;
+  t.after(async () => {
+    await closeServer(server);
+    try {
+      store.close();
+    } catch {
+      /* already closed */
+    }
+  });
+
+  const client = makeClient(base);
+  await completeRound(client);
+  const board = await client.request("/api/leaderboard?version=v1");
+  assert.equal(board.response.status, 200);
+  assert.ok(board.data.entries.length >= 2);
+  assert.ok(board.data.entries.every((entry) => entry.movement === "new"));
+  assert.ok(board.data.entries.every((entry) => entry.baselineRank === null));
+
+  const first = board.data.entries[0];
+  const detail = await client.request(`/api/entries/${first.entryId}`);
+  assert.equal(detail.response.status, 200);
+  assert.equal(detail.data.stats.movement, "new");
+  assert.equal(detail.data.stats.baselineRank, null);
 });
 
 
