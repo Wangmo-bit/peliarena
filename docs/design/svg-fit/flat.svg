@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240" role="img" aria-labelledby="title">
+  <title id="title">扁平彩色小鸟骑车（自绘示意）</title>
+  <style>
+    .wheel,.leg{transform-box:view-box;animation-iteration-count:infinite}
+    .wheel{animation:spin 1.4s linear infinite}
+    .leg{animation:pedal .9s ease-in-out infinite;transform-origin:110px 134px}
+    .w1{transform-origin:70px 174px}.w2{transform-origin:170px 174px}
+    .leg.back{animation-delay:-.45s}
+    @keyframes spin{to{transform:rotate(360deg)}}
+    @keyframes pedal{0%,100%{transform:rotate(-8deg)}50%{transform:rotate(9deg)}}
+    @media (prefers-reduced-motion:reduce){.wheel,.leg{animation:none}}
+  </style>
+  <ellipse cx="120" cy="204" rx="82" ry="7" fill="#16324f" opacity=".14"/>
+  <g class="wheel w1">
+    <circle cx="70" cy="174" r="26" fill="none" stroke="#16324f" stroke-width="5"/>
+    <circle cx="70" cy="174" r="19" fill="none" stroke="#118ab2" stroke-width="2.5"/>
+    <path d="M48 174H92M70 152V196M54.4 158.4l31.2 31.2M85.6 158.4l-31.2 31.2" stroke="#118ab2" stroke-width="2"/>
+    <circle cx="70" cy="174" r="4" fill="#16324f"/>
+  </g>
+  <g class="wheel w2">
+    <circle cx="170" cy="174" r="26" fill="none" stroke="#16324f" stroke-width="5"/>
+    <circle cx="170" cy="174" r="19" fill="none" stroke="#118ab2" stroke-width="2.5"/>
+    <path d="M148 174H192M170 152V196M154.4 158.4l31.2 31.2M185.6 158.4l-31.2 31.2" stroke="#118ab2" stroke-width="2"/>
+    <circle cx="170" cy="174" r="4" fill="#16324f"/>
+  </g>
+  <g fill="none" stroke="#264653" stroke-width="6" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M70 174 L104 140 L110 180 Z"/>
+    <path d="M104 140 L158 136 L170 174"/>
+    <path d="M110 180 L170 174"/>
+    <path d="M104 140 L91 136"/>
+    <path d="M158 136 L160 126M150 126 L172 124"/>
+  </g>
+  <path d="M112 180 L100 169" stroke="#264653" stroke-width="4" stroke-linecap="round"/>
+  <g class="leg back" fill="none" stroke="#1d7a74" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" opacity=".9">
+    <path d="M106 136 L90 158 L104 178"/>
+    <path d="M97 181 H115" stroke-width="5"/>
+  </g>
+  <g class="leg" fill="none" stroke="#2a9d8f" stroke-width="7" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M112 136 L96 158 L110 180"/>
+    <path d="M103 183 H121" stroke-width="5"/>
+  </g>
+  <circle cx="110" cy="180" r="3.5" fill="#16324f"/>
+  <path d="M74 106 L52 96 L60 112 L50 124 L76 120 Z" fill="#ef476f"/>
+  <ellipse cx="108" cy="112" rx="40" ry="28" fill="#ffd166"/>
+  <path d="M126 102 Q142 98 142 84 L160 84 Q162 106 142 114 Q134 110 126 102 Z" fill="#ffd166"/>
+  <circle cx="148" cy="82" r="20" fill="#ffd166"/>
+  <path d="M164 76 L214 86 L164 93 Z" fill="#f4845f"/>
+  <path d="M164 88 Q188 94 206 87 Q188 105 164 97 Z" fill="#ffb703"/>
+  <circle cx="154" cy="78" r="3.6" fill="#16324f"/>
+  <circle cx="155.2" cy="76.8" r="1.2" fill="#fff"/>
+  <path d="M96 102 C112 96 132 104 134 116 C124 129 104 130 92 120 Z" fill="#ef476f"/>
+  <path d="M100 112 Q112 109 126 115" stroke="#ffd166" stroke-width="2" fill="none" opacity=".8"/>
+</svg>

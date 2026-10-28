@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>全透明动画 SVG × 背景适配小样（实验用）</title>
+<link rel="icon" href="data:,">
+<style>
+  :root{--ink:#172033;--muted:#5c6b82;--line:#d7e0ec;--accent:#24476b}
+  *{box-sizing:border-box}
+  body{margin:0;background:#eef3f9;color:var(--ink);font:14px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
+  .wrap{max-width:1500px;margin:0 auto;padding:16px 18px 30px}
+  .top{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px}
+  .top a{color:#1d4ed8;text-decoration:none;font-weight:600;white-space:nowrap}
+  h1{font-size:18px;line-height:1.3;margin:0;font-weight:700}
+  .pill{border:1px solid #c7d4e5;background:#fff;color:#42526b;border-radius:999px;padding:2px 8px;font-size:11px;white-space:nowrap}
+  .note{max-width:1180px;margin:0 0 12px;color:var(--muted);font-size:12.5px}
+  .note strong{color:#16324f}
+  .controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+  .seg{display:inline-flex;background:#e1e9f4;border-radius:9px;padding:2px;gap:2px}
+  .seg button{border:0;background:transparent;color:#42526b;border-radius:7px;padding:6px 10px;font:600 12px system-ui;cursor:pointer;white-space:nowrap}
+  .seg button.on{background:#fff;color:var(--ink);box-shadow:0 1px 2px #16324f22}
+  .status{color:#73839a;font-size:11.5px}
+  .frame{width:min(1440px,100%);min-height:430px;max-height:900px;aspect-ratio:1440/900;margin:0 auto;background:#f7fafd;border:1px solid var(--line);border-radius:14px;box-shadow:0 10px 28px #16324f14;display:flex;flex-direction:column;overflow:hidden}
+  .frame[data-device="mobile"]{width:min(390px,100%);min-height:560px;max-height:844px;aspect-ratio:390/844}
+  .framebar{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 14px;background:#fff;border-bottom:1px solid var(--line);font-size:11.5px;color:#5c6b82;min-height:38px}
+  .prog{display:flex;align-items:center;gap:7px;min-width:0}
+  .prog>b{font-weight:600;color:#42526b;white-space:nowrap}
+  .bar{width:90px;height:6px;background:#e4ebf5;border-radius:99px;overflow:hidden;flex:none}
+  .bar i{display:block;height:100%;width:0;background:#2a6fb0;transition:width .3s}
+  .framebar .tag{white-space:nowrap;color:#42526b}
+  .stage{position:relative;flex:1;min-height:0;display:flex;gap:14px;padding:16px;overflow:hidden;background:#b9d6f2;transition:background .2s}
+  .stage[data-bg="minimal"]{background:linear-gradient(#dff0ff 0 68%,#9bcf74 68% 100%)}
+  .stage[data-bg="minimal"]::before{content:"";position:absolute;left:0;right:0;bottom:0;top:0;pointer-events:none;background:linear-gradient(180deg,transparent 0 74%,#ffffffc4 74% 79%,transparent 79%)}
+  .stage[data-bg="detail"]{background:#243447 url("scene.png") center/cover no-repeat}
+  .col{position:relative;z-index:1;display:flex;flex-direction:column;justify-content:center;align-items:stretch;gap:8px;min-width:0;height:100%;flex:1 1 0}
+  .slot{position:relative;width:100%;aspect-ratio:1/1;max-height:calc(100% - 52px);flex:0 0 auto;align-self:center;overflow:hidden;border-radius:10px}
+  .slot img{display:block;width:100%;height:100%;object-fit:contain}
+  .slotmeta{display:flex;align-items:center;justify-content:space-between;gap:8px;flex:0 0 auto}
+  .slotmeta span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:11.5px ui-monospace,SFMono-Regular,Menlo,monospace;color:#233b57;background:#ffffffd9;padding:3px 7px;border-radius:6px}
+  .pick{border:1px solid var(--accent);background:var(--accent);color:#fff;border-radius:8px;padding:6px 11px;font:600 12px system-ui;cursor:pointer;white-space:nowrap;flex:none}
+  .pick:hover{background:#315d89}
+  .pick:disabled{opacity:.45;cursor:default}
+  .picker{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:9px 14px;background:#fff;border-top:1px solid var(--line);min-height:58px}
+  .picker label{display:flex;align-items:center;gap:6px;font-size:12px;color:#42526b;white-space:nowrap}
+  select{max-width:150px;border:1px solid #c3d0e0;border-radius:7px;background:#fff;color:var(--ink);padding:5px 7px;font:12px system-ui}
+  .picker .hint{margin-left:auto;color:#73839a;font-size:11.5px}
+  .foot{max-width:1180px;margin:10px auto 0;color:#66768c;font-size:11.5px}
+  .foot code{font-size:11px;background:#e7eef7;border-radius:4px;padding:1px 4px}
+  .seg button,.pick,select{min-height:44px}
+  .frame[data-device="mobile"] .framebar{height:40px;min-height:40px;flex:none;padding-inline:10px}
+  .frame[data-device="mobile"] .prog>span:last-child{display:none}
+  .frame[data-device="mobile"] .framebar .tag{max-width:42%;overflow:hidden;text-overflow:ellipsis}
+  .frame[data-device="mobile"] .bar{width:52px}
+  @media (max-width:640px){
+    .wrap{padding:12px 12px 24px}
+    h1{font-size:16px}
+    .seg button{padding:5px 8px;font-size:11px}
+    .frame{padding:0;min-height:360px}
+    .framebar{padding:6px 10px;min-height:34px;font-size:10.5px}
+    .bar{width:64px}
+    .stage{padding:10px;gap:8px}
+    .slot{max-height:calc(100% - 46px)}
+    .slotmeta span{font-size:10.5px}
+    .pick{padding:5px 8px;font-size:11px}
+    .picker{padding:8px 10px;gap:8px;min-height:54px}
+    .picker .hint{display:none}
+    select{max-width:118px;font-size:11px;padding:4px 5px}
+    .picker label{font-size:11px}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <a href="../index.html">← 返回设计图</a>
+    <h1>全透明动画 SVG × 背景适配小样</h1>
+    <span class="pill">实验用，非产品页面</span>
+    <span class="pill">无音效</span>
+  </header>
+  <p class="note"><strong>用途：</strong>验证不同画风的全透明动画 SVG 嵌入真实背景后的观感。三只鸟均为<strong>自绘示意</strong>，不是真实模型输出，也不代表所有未来模型的 SVG 都兼容。左右固定并排（手机同屏不堆叠），作品用独立 <code>&lt;img&gt;</code> 隔离、<code>contain</code> 完整展示；背景 <code>cover</code> 可裁切。未做自动抠图、未统一画风、未使用混合模式。动画只写在各自 SVG 文件内，本页不代管。</p>
+  <div class="controls">
+    <div class="seg" id="deviceSeg" role="group" aria-label="预览尺寸">
+      <button type="button" data-device="desktop" class="on">桌面参考 1440×900</button>
+      <button type="button" data-device="mobile">手机参考 390×844</button>
+    </div>
+    <div class="seg" id="bgSeg" role="group" aria-label="背景模式">
+      <button type="button" data-bg="solid" class="on">纯色</button>
+      <button type="button" data-bg="minimal">极简场地</button>
+      <button type="button" data-bg="detail">精细场景（scene.png）</button>
+    </div>
+    <span class="status" id="status">左 flat.svg / 右 line.svg</span>
+  </div>
+
+  <div class="frame" id="frame" data-device="desktop">
+    <div class="framebar">
+      <div class="prog">
+        <b>实验进度标记</b>
+        <div class="bar" aria-hidden="true"><i id="pbar"></i></div>
+        <span id="pnum">0 次</span>
+        <span>（演示用，非正式场次）</span>
+      </div>
+      <div class="tag" id="bgtag">背景：纯色</div>
+    </div>
+    <div class="stage" id="stage" data-bg="solid">
+      <div class="col">
+        <div class="slot" id="slotL"><img id="imgL" src="flat.svg" alt="左侧：flat.svg 自绘示意作品"></div>
+        <div class="slotmeta"><span id="nameL">flat.svg</span><button class="pick" type="button" id="pickL">选这只</button></div>
+      </div>
+      <div class="col">
+        <div class="slot" id="slotR"><img id="imgR" src="line.svg" alt="右侧：line.svg 自绘示意作品"></div>
+        <div class="slotmeta"><span id="nameR">line.svg</span><button class="pick" type="button" id="pickR">选这只</button></div>
+      </div>
+    </div>
+    <div class="picker">
+      <label>左样本 <select id="selL" aria-label="左侧样本">
+        <option value="flat.svg">flat.svg · 彩色平面</option>
+        <option value="line.svg">line.svg · 黑白简笔</option>
+        <option value="geo.svg">geo.svg · 几何像素</option>
+      </select></label>
+      <label>右样本 <select id="selR" aria-label="右侧样本">
+        <option value="flat.svg">flat.svg · 彩色平面</option>
+        <option value="line.svg">line.svg · 黑白简笔</option>
+        <option value="geo.svg">geo.svg · 几何像素</option>
+      </select></label>
+      <span class="hint">交换左右样本，对照不同画风；两边自动保持不同样本</span>
+    </div>
+  </div>
+
+  <p class="foot">样本文件：<code>flat.svg</code> / <code>line.svg</code> / <code>geo.svg</code>，透明背景、固定 viewBox、无外部资源与脚本。详细背景引用同目录 <code>scene.png</code>，CSS 裁切；<code>prefers-reduced-motion</code> 下 SVG 内动画停止并保留静态姿态。</p>
+</div>
+<script>
+const SAMPLES=['flat.svg','line.svg','geo.svg'];
+const BG={solid:'纯色',minimal:'极简场地',detail:'精细场景 · scene.png'};
+const $=id=>document.getElementById(id);
+const imgL=$('imgL'),imgR=$('imgR'),slotL=$('slotL'),slotR=$('slotR');
+const nameL=$('nameL'),nameR=$('nameR'),selL=$('selL'),selR=$('selR');
+let L='flat.svg',R='line.svg',busy=false,picks=0;
+function put(side,file){
+  const img=side==='L'?imgL:imgR,name=side==='L'?nameL:nameR;
+  if(img.getAttribute('src')!==file)img.setAttribute('src',file);
+  img.alt=(side==='L'?'左侧：':'右侧：')+file+' 自绘示意作品';
+  name.textContent=file;
+}
+function sync(){selL.value=L;selR.value=R;$('status').textContent='左 '+L+' / 右 '+R}
+function setBusy(v){busy=v;[$('pickL'),$('pickR')].forEach(b=>b.disabled=v);selL.disabled=v;selR.disabled=v}
+selL.addEventListener('change',()=>{
+  if(busy)return;
+  const old=L;L=selL.value;
+  if(L===R)R=old;
+  put('L',L);put('R',R);sync();
+});
+selR.addEventListener('change',()=>{
+  if(busy)return;
+  const old=R;R=selR.value;
+  if(R===L)L=old;
+  put('L',L);put('R',R);sync();
+});
+async function choose(side){
+  if(busy)return;
+  setBusy(true);
+  picks++;$('pnum').textContent=picks+' 次';$('pbar').style.width=Math.min(100,picks*20)+'%';
+  const winner=side==='L'?L:R;
+  const loserSide=side==='L'?'R':'L';
+  const loserSlot=loserSide==='L'?slotL:slotR;
+  const dir=loserSide==='L'?-1:1;
+  const out=loserSlot.animate(
+    [{transform:'translateX(0)',opacity:1},{transform:'translateX('+(dir*140)+'%)',opacity:0}],
+    {duration:950,easing:'cubic-bezier(.4,0,.7,1)',fill:'forwards'}
+  );
+  await out.finished;
+  const oldLoser=loserSide==='L'?L:R;
+  const next=SAMPLES.find(s=>s!==winner&&s!==oldLoser)||SAMPLES.find(s=>s!==winner)||winner;
+  if(loserSide==='L'){L=next;put('L',next)}else{R=next;put('R',next)}
+  sync();
+  const enter=loserSlot.animate(
+    [{transform:'translateX('+(dir*140)+'%)',opacity:0},{transform:'translateX(0)',opacity:1}],
+    {duration:480,easing:'ease-out',fill:'forwards'}
+  );
+  await enter.finished;
+  out.cancel();enter.cancel();
+  setBusy(false);
+}
+$('pickL').addEventListener('click',()=>choose('L'));
+$('pickR').addEventListener('click',()=>choose('R'));
+document.querySelectorAll('#bgSeg button').forEach(b=>b.addEventListener('click',()=>{
+  document.querySelectorAll('#bgSeg button').forEach(x=>x.classList.toggle('on',x===b));
+  $('stage').dataset.bg=b.dataset.bg;
+  $('bgtag').textContent='背景：'+BG[b.dataset.bg];
+}));
+document.querySelectorAll('#deviceSeg button').forEach(b=>b.addEventListener('click',()=>{
+  document.querySelectorAll('#deviceSeg button').forEach(x=>x.classList.toggle('on',x===b));
+  $('frame').dataset.device=b.dataset.device;
+}));
+sync();
+</script>
+</body>
+</html>

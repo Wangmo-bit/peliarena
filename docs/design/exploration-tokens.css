@@ -1,0 +1,92 @@
+/* Peliarena exploration candidate v0.2 — image-prompt constraints only.
+   NOT active product CSS. NOT approved final tokens. No existing prototype imports this.
+   Covers 14 CSS families with a deliberately small set; breakpoint constants in comments.
+   Style A approved: refined 2D cartoon sports game. Mobile first, bilingual.
+   Neutral structure/scale learned from Primer/Hub. Brand palette is a proposal for review.
+*/
+:root {
+  /* 1. Color roles; illustrations may add scene-specific colors, UI cannot drift. */
+  --surface-base: #f6f9fc;
+  --surface-panel: #ffffff;
+  --surface-soft: #edf3f9;
+  --text-primary: #1e2e45;
+  --text-secondary: #596c83;
+  --text-muted: #74859a;
+  --text-on-accent: #ffffff;
+  --text-disabled: #9aa7b6;
+  --border-default: #d9e3ed;
+  --brand-primary: #285de6;
+  --brand-hover: #204bc2;
+  --brand-highlight: #f5c64b;
+  --status-win: #258965;
+  --status-lose: #e15d62;
+  --overlay-backdrop: #1e2e4599;
+  --focus-ring: #285de6;
+  /* 2. Font size scale. Effective body 16, metadata >=12. */
+  --base-text-size-xs: .75rem;
+  --base-text-size-sm: .875rem;
+  --base-text-size-md: 1rem;
+  --base-text-size-lg: 1.25rem;
+  --base-text-size-xl: 2rem;
+  --base-text-size-2xl: 2.5rem;
+  /* 3. Font weight; display role may be stronger than body. */
+  --base-text-weight-normal: 400;
+  --base-text-weight-semibold: 600;
+  --base-text-weight-heavy: 800;
+  /* 4. Line height. */
+  --line-height-body: 1.6;
+  --line-height-title: 1.25;
+  /* 5. Tracking; avoid micro-sized extended-tracking UI. */
+  --letter-spacing-body: 0;
+  --letter-spacing-display: -.02em;
+  /* 6. Font family roles, Chinese before fallback Latin where appropriate. */
+  --font-body: system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+  --font-display: "Arial Rounded MT Bold", "PingFang SC", "Microsoft YaHei", sans-serif;
+  --font-data: ui-monospace, "SFMono-Regular", Consolas, monospace;
+  /* 7. Space scale (2/4/8/12/16/24px at default root size). */
+  --space-xxs: .125rem;
+  --space-xs: .25rem;
+  --space-sm: .5rem;
+  --space-md: .75rem;
+  --space-lg: 1rem;
+  --space-xl: 1.5rem;
+  /* 8. Radius scale. Product not a collection of thick outlined stickers. */
+  --radius-small: .375rem;
+  --radius-medium: .75rem;
+  --radius-large: 1.5rem;
+  --radius-pill: 999px;
+  /* 9. Shadow roles; one quiet surface strategy. */
+  --shadow-float: 0 6px 24px #1e2e4514;
+  --shadow-dialog: 0 20px 60px #1e2e4526;
+  /* 10. Border-width scale. */
+  --border-width-default: 1px;
+  --border-width-focus: 2px;
+  /* 11. Motion roles: controls vs humorous game performance. */
+  --motion-duration-feedback: 100ms;
+  --motion-duration-transition: 200ms;
+  --motion-duration-dialog: 300ms;
+  --motion-duration-performance: 1400ms;
+  --motion-easing-enter: cubic-bezier(.2,.7,.2,1);
+  --motion-easing-exit: cubic-bezier(.4,0,1,1);
+  --motion-easing-cycle: linear;
+  /* 12. Layer order. */
+  --z-scene: 0;
+  --z-rider: 10;
+  --z-fx: 20;
+  --z-hud: 30;
+  --z-modal: 100;
+  --z-toast: 120;
+  /* 13. Controlled size/layout. Local scene geometry is not hundreds of tokens. */
+  --control-height: 2.5rem; /* 40px visual default, revised smaller by user */
+  --control-battle-height: 3rem; /* 48px for the repeated voting action */
+  --control-touch-min: 2.75rem;
+  --content-max: 80rem;
+  --page-gutter-phone: 1rem;
+  --page-gutter-desktop: 2rem;
+  --icon-size: 1.25rem;
+  /* 14. Opacity: no independent scale in this candidate; use explicit color roles.
+     Breakpoints: 48rem /64rem; never var() inside regular media-query conditions.
+     Reference viewports: mobile390x844; desktop1440x900. Values constrain design,
+     not a claim that generated pixels faithfully implement CSS.
+  */
+}
