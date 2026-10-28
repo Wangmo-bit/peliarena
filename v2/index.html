@@ -1,0 +1,355 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#161329">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' fill='%23161329'/%3E%3Ccircle cx='28' cy='33' r='14' fill='%23b9f9f2'/%3E%3Cpath d='M39 27l18 6-18 8z' fill='%23ff9950'/%3E%3Ccircle cx='34' cy='29' r='2' fill='%23161329'/%3E%3C/svg%3E">
+<meta name="description" content="Peliarena · Night Circuit — an unofficial, game-like AI pelican SVG battle prototype. Demo fixtures only, not model output.">
+<title>NIGHT CIRCUIT · PELIARENA</title>
+<link rel="stylesheet" href="./styles.css">
+</head>
+<body data-phase="idle" data-vote="">
+<a class="skip-link" href="#arena">跳至竞技场 / Skip to arena</a>
+<div class="grain" aria-hidden="true"></div>
+
+<div class="proto-strip">
+  <span data-i="proto">概念原型 · 人工 SVG 演示样本 · 非真实模型输出</span>
+</div>
+
+<header class="topbar">
+  <a class="brand" href="../" aria-label="Peliarena prototype hub / 原型总览">
+    <span class="brand-mark" aria-hidden="true">
+      <svg viewBox="0 0 44 44" focusable="false">
+        <path d="M8.5 31.5c0-8.7 5.7-15 14.4-15 6.6 0 10.9 4 10.9 9.8 0 6.4-5.6 10.2-12.4 10.2H8.5Z" fill="currentColor"/>
+        <path d="M30.2 23.2 41 27.1l-10.8 4.5Z" fill="#ff9950"/>
+        <circle cx="27.1" cy="19.6" r="1.7" fill="#161329"/>
+        <path d="M13 31.5c0-5.7 3.6-9.8 9-11" fill="none" stroke="#b9f9f2" stroke-width="1.5" opacity=".7"/>
+      </svg>
+    </span>
+    <span class="brand-type">
+      <b>PELIARENA</b>
+      <small>NIGHT CIRCUIT <i>B</i></small>
+    </span>
+  </a>
+
+  <div class="round-hud" aria-label="Match progress / 比赛进度">
+    <span class="hud-label" data-i="roundLabel">ROUND</span>
+    <span class="hud-round" id="roundCount">STANDBY</span>
+    <div class="round-track" id="roundTrack" aria-hidden="true">
+      <i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+    </div>
+  </div>
+
+  <div class="top-actions">
+    <button class="ghost-btn" type="button" data-action="rules">
+      <span data-i="rulesBtn">RULES</span>
+    </button>
+    <button class="lang-btn" type="button" data-action="language" id="langBtn" aria-label="Switch to English">
+      <span id="langLabel">EN</span>
+    </button>
+  </div>
+</header>
+
+<main class="shell" id="main">
+  <section class="arena" id="arena" aria-labelledby="arenaTitle">
+    <div class="atmos" aria-hidden="true">
+      <span class="halo halo-a"></span>
+      <span class="halo halo-b"></span>
+      <span class="haze"></span>
+      <span class="beam beam-a"></span>
+      <span class="beam beam-b"></span>
+    </div>
+
+    <div class="arena-head">
+      <div class="title-wrap">
+        <p class="eyebrow"><span class="pulse-dot"></span><span data-i="arenaKicker">THE UNOFFICIAL AI PELICAN ARENA</span></p>
+        <h1 class="masthead" id="arenaTitle">
+          <span class="mast-solid">NIGHT</span>
+          <span class="mast-outline">CIRCUIT</span>
+          <sup aria-hidden="true">02</sup>
+        </h1>
+        <p class="title-cn" data-i="titleCn">午夜竞速 · 鹈鹕骑行竞技场</p>
+      </div>
+      <div class="status-block">
+        <span class="status-code" id="statusLine">STANDBY</span>
+        <p class="status-copy" id="statusSub">洗牌，抽出一对匿名作品。赢家守擂，直到决出唯一冠军。</p>
+        <span class="status-foot"><i></i><span data-i="localDemo">LOCAL DEMO · 仅本机演示</span></span>
+      </div>
+    </div>
+
+    <div class="floor" aria-hidden="true">
+      <span class="horizon"></span>
+      <span class="grid-plane"></span>
+      <span class="light-pool pool-a"></span>
+      <span class="light-pool pool-b"></span>
+    </div>
+
+    <div class="faceoff" id="faceoff">
+      <div class="side-rail side-rail-a" aria-hidden="true">
+        <span class="rail-code">A</span>
+        <span class="rail-score" id="railScore0">+00</span>
+        <span class="rail-label">SCORE</span>
+      </div>
+
+      <button class="competitor competitor-a" id="comp0" type="button" data-vote="0" disabled aria-label="Vote for anonymous artwork A">
+        <span class="comp-head">
+          <span class="side-code">A</span>
+          <span class="side-role" id="role0">OPENING PAIR</span>
+          <span class="comp-score" id="score0">+00</span>
+        </span>
+        <span class="art-frame">
+          <span class="art" id="art0"></span>
+          <span class="scan" aria-hidden="true"></span>
+          <span class="standby" id="standby0">STANDBY</span>
+          <span class="advance-stamp" id="advance0">ADVANCES <b>+1</b></span>
+          <span class="fx" id="fx0" aria-hidden="true">
+            <span class="ring ring-1"></span><span class="ring ring-2"></span><span class="ring ring-3"></span>
+            <span class="shard shard-1"></span><span class="shard shard-2"></span><span class="shard shard-3"></span>
+            <span class="shard shard-4"></span><span class="shard shard-5"></span><span class="shard shard-6"></span>
+            <span class="shard shard-7"></span><span class="shard shard-8"></span><span class="shard shard-9"></span>
+            <span class="shard shard-10"></span><span class="shard shard-11"></span><span class="shard shard-12"></span>
+          </span>
+          <span class="identity" id="identity0" aria-hidden="true">
+            <span class="identity-kicker" id="idKicker0">ELIMINATED · −1</span>
+            <strong id="idModel0">—</strong>
+            <span class="identity-sub" id="idMeta0">—</span>
+          </span>
+        </span>
+        <span class="comp-foot">
+          <span class="cta" id="cta0">SELECT</span>
+          <span class="comp-stat" id="stat0">0–0</span>
+          <span class="idx">01</span>
+        </span>
+      </button>
+
+      <div class="versus" aria-hidden="true">
+        <span class="vs-orbit"></span>
+        <span class="vs-disc"><span id="vsText">VS</span></span>
+        <span class="streak">
+          <span class="streak-cap" data-i="streakCap">WIN STREAK</span>
+          <strong id="streakNum">00</strong>
+          <span class="streak-cn" data-i="streakCn">守擂连胜</span>
+        </span>
+        <span class="match-chip" id="matchChip">DECK READY</span>
+      </div>
+
+      <button class="competitor competitor-b" id="comp1" type="button" data-vote="1" disabled aria-label="Vote for anonymous artwork B">
+        <span class="comp-head">
+          <span class="side-code">B</span>
+          <span class="side-role" id="role1">OPENING PAIR</span>
+          <span class="comp-score" id="score1">+00</span>
+        </span>
+        <span class="art-frame">
+          <span class="art" id="art1"></span>
+          <span class="scan" aria-hidden="true"></span>
+          <span class="standby" id="standby1">STANDBY</span>
+          <span class="advance-stamp" id="advance1">ADVANCES <b>+1</b></span>
+          <span class="fx" id="fx1" aria-hidden="true">
+            <span class="ring ring-1"></span><span class="ring ring-2"></span><span class="ring ring-3"></span>
+            <span class="shard shard-1"></span><span class="shard shard-2"></span><span class="shard shard-3"></span>
+            <span class="shard shard-4"></span><span class="shard shard-5"></span><span class="shard shard-6"></span>
+            <span class="shard shard-7"></span><span class="shard shard-8"></span><span class="shard shard-9"></span>
+            <span class="shard shard-10"></span><span class="shard shard-11"></span><span class="shard shard-12"></span>
+          </span>
+          <span class="identity" id="identity1" aria-hidden="true">
+            <span class="identity-kicker" id="idKicker1">ELIMINATED · −1</span>
+            <strong id="idModel1">—</strong>
+            <span class="identity-sub" id="idMeta1">—</span>
+          </span>
+        </span>
+        <span class="comp-foot">
+          <span class="cta" id="cta1">SELECT</span>
+          <span class="comp-stat" id="stat1">0–0</span>
+          <span class="idx">02</span>
+        </span>
+      </button>
+
+      <div class="side-rail side-rail-b" aria-hidden="true">
+        <span class="rail-code">B</span>
+        <span class="rail-score" id="railScore1">+00</span>
+        <span class="rail-label">SCORE</span>
+      </div>
+    </div>
+
+    <div class="ko-layer" id="koLayer" hidden aria-hidden="true">
+      <span class="ko-flash"></span>
+      <div class="ko-band">
+        <span class="ko-word">KNOCKOUT</span>
+        <span class="ko-sub" data-i="koSub">ELIMINATED</span>
+      </div>
+    </div>
+
+    <div class="champion-stage" id="championStage" hidden>
+      <div class="champ-copy">
+        <p class="eyebrow"><span class="pulse-dot"></span><span data-i="champKicker">THE LAST RIDER STANDING</span></p>
+        <h2 class="champ-title"><span data-i="champTitle">CHAMPION</span><em id="champStreak">×7</em></h2>
+        <div class="champ-id">
+          <strong id="champModel">—</strong>
+          <span id="champBirdName">—</span>
+        </div>
+        <p class="champ-provider" id="champProvider">—</p>
+        <div class="champ-stats">
+          <div><b id="champScore">+07</b><span data-i="scoreLabel">SCORE</span></div>
+          <div><b id="champRecord">7–0</b><span data-i="recordLabel">W–L</span></div>
+          <div><b id="champMatches">7</b><span data-i="matchesLabel">MATCHES</span></div>
+        </div>
+        <p class="champ-note" data-i="champNote">七场守擂结束。赢家身份现在揭晓，完整榜单同时解锁。</p>
+        <a class="jump-link" href="#leaderboard"><span data-i="seeRankings">查看完整榜单</span> <b aria-hidden="true">↓</b></a>
+      </div>
+      <div class="champ-art-frame">
+        <span class="champ-glow" aria-hidden="true"></span>
+        <span class="champ-art" id="champArt"></span>
+        <span class="champ-tape" aria-hidden="true">CHAMPION · 01</span>
+      </div>
+    </div>
+  </section>
+
+  <section class="control-deck" aria-label="Deck and match controls">
+    <div class="deck-zone">
+      <div class="deck-head">
+        <span class="mono-label"><span data-i="deckLabel">DECK</span> <b id="deckCount">06</b></span>
+        <span class="deck-note" id="deckNote">6 challengers remain · 还有 6 位挑战者</span>
+      </div>
+      <div class="queue" id="queue" aria-hidden="true"></div>
+    </div>
+    <div class="match-readout">
+      <span class="readout-label" data-i="readoutLabel">LOCAL VOTES</span>
+      <strong id="votesLine">00 / 07</strong>
+      <span class="readout-sub" data-i="readoutSub">仅保存在此浏览器</span>
+    </div>
+    <div class="command-wrap">
+      <span class="battle-hint" id="battleHint" hidden>
+        <b>PICK A RIDER</b><span data-i="pickHint">点选任意一幅作品投票</span>
+      </span>
+      <button class="command" id="commandBtn" type="button" data-action="start">
+        <span class="cmd-kicker" id="cmdKicker">THE DECK IS SHUFFLED</span>
+        <span class="cmd-main" id="cmdMain">开始抽签</span>
+        <span class="cmd-sub" id="cmdSub">SHUFFLE &amp; PLAY</span>
+        <span class="cmd-arrow" aria-hidden="true">↗</span>
+        <span class="cmd-drain" aria-hidden="true"><i></i></span>
+      </button>
+    </div>
+  </section>
+
+  <section class="brief-grid" aria-label="Rules and demo scope">
+    <article class="brief-card prompt-card">
+      <span class="mono-label"><span data-i="promptLabel">THE PROMPT</span> <b>01</b></span>
+      <p class="prompt-text" id="promptBrief">请用 SVG 绘制一只正在骑自行车的鹈鹕，并通过 SVG 动画表现蹬踏和车轮转动。</p>
+      <p class="brief-copy" data-i="promptNote">所有作品共用同一道中文提示词。切换界面语言不会改动它；完整作品详情中可复制。</p>
+    </article>
+    <article class="brief-card">
+      <span class="mono-label"><span data-i="howLabel">HOW IT WORKS</span> <b>02</b></span>
+      <ol class="rule-list">
+        <li data-i="rule1">8 幅人工 SVG 演示作品，7 场匿名二选一。</li>
+        <li data-i="rule2">赢家 +1 并继续守擂，输家 −1 并揭晓身份。</li>
+        <li data-i="rule3">全部投完后才解锁完整榜单；分数只存在本机。</li>
+      </ol>
+    </article>
+    <article class="brief-card scope-card">
+      <span class="mono-label"><span data-i="scopeLabel">DEMO SCOPE</span> <b>03</b></span>
+      <p class="brief-copy" data-i="scopeNote">这些作品是人工绘制的演示样本，不是 OpenAI、Anthropic、Google 等任何真实模型的输出。</p>
+      <p class="scope-line"><span data-i="scopeLine">正式测试计划：同一 OpenCode provider/platform/harness、同一提示词、未编辑 SVG，公布模型、版本、日期与耗时。</span></p>
+      <span class="scope-tag" data-i="scopeTag">40 幅 / 39 场正式目标未实现</span>
+    </article>
+  </section>
+
+  <section class="board" id="leaderboard" aria-labelledby="boardTitle">
+    <div class="board-head">
+      <div>
+        <p class="eyebrow">THE CIRCUIT TABLE <span>/ 本地总分</span></p>
+        <h2 id="boardTitle" data-i="boardTitle">鹈鹕联赛总榜</h2>
+      </div>
+      <span class="board-state" id="boardState">LOCKED</span>
+    </div>
+
+    <div class="board-lock" id="boardLock">
+      <span class="lock-mark" aria-hidden="true">⌁</span>
+      <div class="lock-copy">
+        <strong data-i="lockedTitle">榜单锁定</strong>
+        <p data-i="lockedText">完成全部 7 场投票后解锁。现在不显示任何模型名次。</p>
+      </div>
+      <div class="lock-bars" aria-hidden="true">
+        <i style="width:78%"></i><i style="width:61%"></i><i style="width:48%"></i><i style="width:34%"></i>
+      </div>
+    </div>
+
+    <div class="rank-list" id="rankList" role="list" hidden></div>
+  </section>
+</main>
+
+<footer class="footer">
+  <div class="footer-top">
+    <span class="footer-brand">PELIARENA <i>NIGHT CIRCUIT</i></span>
+    <nav class="footer-nav" aria-label="Prototype variants / 原型版本">
+      <a href="../">HUB</a>
+      <a href="../v1/"><span>A</span> PAPER RIOT</a>
+      <b aria-current="page"><span>B</span> NIGHT CIRCUIT</b>
+      <a href="../v3/"><span>C</span> PELICAN CLUB</a>
+    </nav>
+  </div>
+  <p class="footer-note" data-i="footerNote">非官方概念原型 · 作品为人工 SVG 演示样本 · 不使用真实模型结果、实时人数或线上投票。</p>
+</footer>
+
+<dialog id="rulesDialog" class="modal">
+  <div class="modal-shell">
+    <div class="modal-head">
+      <div>
+        <span class="mono-label">NIGHT CIRCUIT / RULES</span>
+        <h2 data-i="rulesTitle">规则与范围</h2>
+      </div>
+      <button class="icon-btn" type="button" data-close-dialog="rulesDialog" aria-label="Close rules / 关闭规则">✕</button>
+    </div>
+    <div class="modal-body">
+      <ol class="modal-rules">
+        <li data-i="modalRule1">同一道中文提示词，同一平台生成。正式测试将使用同一 OpenCode provider/platform/harness，并公布模型、供应商、版本、日期与耗时。</li>
+        <li data-i="modalRule2">洗牌后匿名二选一。赢家 +1 并守擂，输家 −1 并被揭晓；赢家身份保持匿名直到决出冠军。</li>
+        <li data-i="modalRule3">8 幅演示作品、7 场对决。全部投完后解锁本机榜单；支持复制提示词与再玩一轮。</li>
+        <li data-i="modalRule4">当前所有 SVG 都是人工演示样本，尚未由任何模型真实生成。正式目标 40 幅 / 39 场未实现。</li>
+      </ol>
+      <div class="modal-prompt">
+        <span class="mono-label" data-i="promptLabel">THE PROMPT</span>
+        <p>请用 SVG 绘制一只正在骑自行车的鹈鹕，并通过 SVG 动画表现蹬踏和车轮转动。</p>
+      </div>
+      <p class="modal-foot" data-i="modalFoot">概念原型 · 非官方项目 · 不复制任何第三方资产或商标。</p>
+    </div>
+  </div>
+</dialog>
+
+<dialog id="detailsDialog" class="modal modal-details">
+  <div class="modal-shell">
+    <div class="modal-head">
+      <div>
+        <span class="mono-label"><span data-i="detailKicker">RIDER DOSSIER</span> · <span id="detailRank">—</span></span>
+        <h2 id="detailTitle">—</h2>
+      </div>
+      <button class="icon-btn" type="button" data-close-dialog="detailsDialog" aria-label="Close details / 关闭详情">✕</button>
+    </div>
+    <div class="modal-body detail-body">
+      <div class="detail-art" id="detailArt" role="img" aria-label="Illustrative demo SVG artwork"></div>
+      <div class="detail-facts">
+        <div><span data-i="modelLabel">MODEL</span><strong id="detailModel">—</strong></div>
+        <div><span data-i="providerLabel">PROVIDER</span><strong id="detailProvider">—</strong></div>
+        <div><span data-i="recordLabel">W–L</span><strong id="detailRecord">—</strong></div>
+        <div><span data-i="scoreLabel">SCORE</span><strong id="detailScore">—</strong></div>
+        <div><span data-i="generatedLabel">GENERATED</span><strong data-i="notGenerated">尚未真实生成</strong></div>
+        <div><span data-i="durationLabel">DURATION</span><strong>—</strong></div>
+      </div>
+      <p class="detail-disclaimer" data-i="detailDisclaimer">演示样本：人工绘制的 SVG，不是任何模型的真实输出。正式测试会公布生成日期、耗时与版本。</p>
+      <div class="detail-prompt">
+        <span class="mono-label" data-i="promptLabel">THE PROMPT</span>
+        <p id="detailPrompt">请用 SVG 绘制一只正在骑自行车的鹈鹕，并通过 SVG 动画表现蹬踏和车轮转动。</p>
+        <button class="copy-btn" type="button" data-action="copy"><span id="copyLabel" data-i="copy">复制提示词</span></button>
+        <span class="copy-status" id="copyStatus" role="status" aria-live="polite"></span>
+      </div>
+    </div>
+  </div>
+</dialog>
+
+<p class="sr-only" id="liveRegion" aria-live="polite"></p>
+
+<script src="../shared/peli.js"></script>
+<script src="./app.js"></script>
+</body>
+</html>

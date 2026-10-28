@@ -1,0 +1,459 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#dff3ff">
+  <meta name="description" content="Pelican Club: an unofficial pelican-on-a-bicycle art face-off. Pick the ride, reveal the loser, crown a local champion.">
+  <title>Pelican Club · 鹈鹕俱乐部</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%231955bd'/%3E%3Cellipse cx='28' cy='38' rx='16' ry='11' fill='white'/%3E%3Cpath d='M37 30l22 6-22 6z' fill='%23ffbc9d'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body data-phase="idle">
+  <a class="skip-link" href="#arena">跳到投票区 · Skip to the arena</a>
+
+  <svg class="svg-sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="icon-arrow" viewBox="0 0 24 24">
+      <path d="M4 12h15M13 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+    </symbol>
+    <symbol id="icon-bell" viewBox="0 0 24 24">
+      <path d="M12 3.5a6.5 6.5 0 0 0-6.5 6.5v3.1L3.4 17h17.2l-2.1-3.9V10A6.5 6.5 0 0 0 12 3.5Z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/>
+      <path d="M9.5 20a2.8 2.8 0 0 0 5 0M12 3.5V2" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>
+    </symbol>
+    <symbol id="icon-close" viewBox="0 0 24 24">
+      <path d="m6 6 12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
+    </symbol>
+    <symbol id="icon-copy" viewBox="0 0 24 24">
+      <rect x="8" y="8" width="11" height="12" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.9"/>
+      <path d="M15.5 8V6.5A2.5 2.5 0 0 0 13 4H6.5A2.5 2.5 0 0 0 4 6.5V14a2.5 2.5 0 0 0 2.5 2.5H8" fill="none" stroke="currentColor" stroke-width="1.9"/>
+    </symbol>
+    <symbol id="icon-lock" viewBox="0 0 24 24">
+      <rect x="4.5" y="10" width="15" height="10.5" rx="3" fill="none" stroke="currentColor" stroke-width="1.9"/>
+      <path d="M8 10V7.7a4 4 0 0 1 8 0V10M12 14v3" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>
+    </symbol>
+    <symbol id="icon-crown" viewBox="0 0 32 24">
+      <path d="m3 6 7 5 6-8 6 8 7-5-2.5 14h-21L3 6Z" fill="currentColor" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
+      <circle cx="3" cy="6" r="2.2" fill="currentColor"/><circle cx="16" cy="3" r="2.2" fill="currentColor"/><circle cx="29" cy="6" r="2.2" fill="currentColor"/>
+    </symbol>
+    <symbol id="icon-ticket" viewBox="0 0 28 20">
+      <path d="M2 4.5A1.5 1.5 0 0 1 3.5 3h21A1.5 1.5 0 0 1 26 4.5v3a2.5 2.5 0 0 0 0 5v3A1.5 1.5 0 0 1 24.5 17h-21A1.5 1.5 0 0 1 2 15.5v-3a2.5 2.5 0 0 0 0-5v-3Z" fill="none" stroke="currentColor" stroke-width="1.6"/>
+      <path d="M9 3v14" stroke="currentColor" stroke-width="1.3" stroke-dasharray="2 2.8"/>
+    </symbol>
+    <symbol id="icon-wheel" viewBox="0 0 24 24">
+      <circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.6"/>
+      <circle cx="12" cy="12" r="2.4" fill="none" stroke="currentColor" stroke-width="1.6"/>
+      <path d="M12 3v6.6M12 14.4V21M3 12h6.6M14.4 12H21M5.7 5.7l4.6 4.6M13.7 13.7l4.6 4.6M18.3 5.7l-4.6 4.6M10.3 13.7l-4.6 4.6" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
+    </symbol>
+  </svg>
+
+  <header class="site-header">
+    <a class="brand" href="../" aria-label="Back to all Peliarena variants">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 56 56">
+          <circle cx="28" cy="28" r="25" fill="#1955bd"/>
+          <path d="M16.5 37.5c-1.5-7.1 3.2-15 11.7-15.6 4.9-.4 7.6 2.1 7.8 5.4.1 1.6-.5 2.9-.9 3.9l1.8-.2c4.8-.4 8.2 1.4 8.6 3.7.4 2.3-3.1 4.4-8 5.6l-8.6 2c-5.6 1.3-11.2-.5-12.4-4.8Z" fill="#fffdf8"/>
+          <path d="M36.2 30.8c2.7-.7 6.2.4 7.8 2.7-2.2 1.3-4.7 2-7.6 2l-2.9 2.1Z" fill="#ffbc9d"/>
+          <path d="M37.7 42.1c1.9.2 3.8 1.2 4.8 3-2.2.3-4.1-.1-5.8-1.4Z" fill="#ed5e99"/>
+          <circle cx="34.7" cy="27.4" r="1.9" fill="#163b62"/>
+          <path d="M24.2 22c3.7-3.1 8.4-3 11.2.1l-1.2 2.7-9.8.4Z" fill="#ed5e99"/>
+          <path d="M17 38c5.1 3.7 12.5 4.3 18.3 1.7" fill="none" stroke="#dff3ff" stroke-width="2.4" stroke-linecap="round" opacity=".8"/>
+        </svg>
+      </span>
+      <span class="brand-type">
+        <span class="brand-name">PELICAN CLUB</span>
+        <span class="brand-sub" data-i="brandSub">OPEN-AIR ARENA · 鹈鹕俱乐部</span>
+      </span>
+    </a>
+
+    <nav class="variant-nav" aria-label="Arena variants">
+      <a class="nav-root" href="../" title="All variants">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M19 12H5m6-6-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span data-i="navAll">ALL</span>
+      </a>
+      <span class="nav-divider" aria-hidden="true"></span>
+      <a class="nav-variant" href="../v1/" aria-label="Variant A, Paper Riot">A</a>
+      <a class="nav-variant" href="../v2/" aria-label="Variant B, Night Circuit">B</a>
+      <a class="nav-variant is-current" href="../v3/" aria-current="page" aria-label="Variant C, Pelican Club">C</a>
+    </nav>
+
+    <div class="header-tools">
+      <span class="demo-chip"><span class="demo-dot" aria-hidden="true"></span><span>DEMO</span></span>
+      <button class="language-button" type="button" data-action="language" aria-label="Switch to English">
+        <span class="language-globe" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M3.8 12h16.4M12 3.5c2.4 2.5 3.6 5.3 3.6 8.5S14.4 18 12 20.5C9.6 18 8.4 15.2 8.4 12S9.6 6 12 3.5Z" fill="none" stroke="currentColor" stroke-width="1.5"/></svg></span>
+        <span data-language-label>EN</span>
+      </button>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="stage-section" aria-labelledby="club-title">
+      <div class="arena" id="arena">
+        <svg class="scene-art" viewBox="0 0 1400 700" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+          <g class="sun-disc">
+            <circle cx="1198" cy="114" r="111" fill="#ffbc9d" opacity=".22"/>
+            <circle cx="1198" cy="114" r="82" fill="#ffbc9d" opacity=".82"/>
+            <circle cx="1198" cy="114" r="95" fill="none" stroke="#fffdf8" stroke-width="2" stroke-dasharray="4 11" opacity=".85"/>
+            <path d="M1152 126c16-18 37-28 63-29" fill="none" stroke="#fffdf8" stroke-width="3" stroke-linecap="round" opacity=".45"/>
+          </g>
+
+          <g class="cloud cloud-a" fill="#fffdf8">
+            <path d="M200 134c10-27 37-45 68-40 17-27 59-31 81-8 29-11 62 9 60 38 28 5 37 24 33 41H166c-4-18 8-29 34-31Z" opacity=".82"/>
+            <path d="M208 144c13-16 38-21 57-11 17-19 51-20 67 1 23-4 43 9 46 27H176c3-9 14-15 32-17Z" fill="#fff" opacity=".9"/>
+          </g>
+          <g class="cloud cloud-b" fill="#fffdf8">
+            <path d="M1043 247c7-22 30-37 55-33 15-23 50-26 68-7 24-8 49 7 48 31 21 4 29 19 27 34h-214c-2-13 5-22 16-25Z" opacity=".72"/>
+          </g>
+          <g class="cloud cloud-c" fill="#fffdf8">
+            <path d="M63 301c6-19 26-31 47-27 13-19 41-21 56-4 20-7 40 5 39 25 17 3 24 15 22 28H48c-2-10 4-18 15-22Z" opacity=".58"/>
+          </g>
+
+          <g class="birds" fill="none" stroke="#1955bd" stroke-width="2.2" stroke-linecap="round" opacity=".42">
+            <path d="M860 156c5-4 9-4 14 0 5-4 9-4 14 0"/>
+            <path d="M918 186c4-3 7-3 11 0 4-3 7-3 11 0"/>
+          </g>
+
+          <g class="island island-left" opacity=".96">
+            <ellipse cx="155" cy="622" rx="212" ry="40" fill="#1955bd" opacity=".13"/>
+            <path d="M-18 606c26-27 71-45 135-49 72-5 125 10 166 37 32 21 43 46 25 64-20 20-101 28-194 21C25 671-25 645-18 606Z" fill="#ffbc9d"/>
+            <path d="M7 610c30-21 70-33 117-35 59-2 104 12 141 35-25 13-66 20-110 19-53-2-107-6-148-19Z" fill="#fffdf8" opacity=".94"/>
+            <path d="M86 590c0-39 6-80 18-110l14 4c-10 33-13 69-8 107Z" fill="#1955bd"/>
+            <path d="M108 481c-31-4-55-21-68-43 24-1 45 7 61 23 3-22 15-41 34-54 4 24-3 45-20 63 18-11 41-11 60 0-18 17-38 23-62 19Z" fill="#ed5e99" opacity=".92"/>
+            <path d="M112 485c19-18 41-27 64-27-7 22-25 38-50 46Z" fill="#1955bd" opacity=".8"/>
+            <g transform="translate(220 558) rotate(-8)" fill="none" stroke="#1955bd" stroke-width="3">
+              <circle cx="0" cy="24" r="15"/><circle cx="46" cy="24" r="15"/>
+              <path d="M0 24h46M17 24l12-19 18 19M29 5h9M11 5h9M29 24l9-13" stroke-linecap="round" stroke-linejoin="round"/>
+            </g>
+            <path d="M43 637c12-17 25-25 38-24M69 641c7-12 17-18 29-18" fill="none" stroke="#fffdf8" stroke-width="3" stroke-linecap="round" opacity=".9"/>
+          </g>
+
+          <g class="island island-right" opacity=".95">
+            <ellipse cx="1267" cy="621" rx="197" ry="38" fill="#1955bd" opacity=".12"/>
+            <path d="M1420 606c-23-25-66-41-125-45-67-5-116 9-154 34-30 20-40 42-23 59 19 19 94 26 180 20 81-6 128-30 122-68Z" fill="#ffbc9d"/>
+            <path d="M1123 599c41-24 92-33 143-29 50 4 91 18 121 37-48 19-103 25-158 20-42-4-78-13-106-28Z" fill="#fffdf8" opacity=".92"/>
+            <g transform="translate(1180 451)">
+              <path d="M24 147 37 26h31l14 121Z" fill="#fffdf8" stroke="#1955bd" stroke-width="3"/>
+              <path d="M33 75h39M31 103h42" stroke="#ed5e99" stroke-width="10"/>
+              <path d="M35 26h35l7-25H28Z" fill="#1955bd"/>
+              <rect x="43" y="46" width="19" height="19" rx="4" fill="#ffbc9d" stroke="#163b62" stroke-width="2"/>
+              <path d="M37 2h31l6 9H31Z" fill="#ed5e99"/>
+              <path d="m36 1 4-9h25l5 9Z" fill="#163b62"/>
+              <path d="M19 48 2 31M84 48l15-17" stroke="#ffbc9d" stroke-width="5" stroke-linecap="round"/>
+            </g>
+            <g fill="#fffdf8">
+              <circle cx="1339" cy="589" r="8"/><circle cx="1360" cy="595" r="5"/><circle cx="1324" cy="599" r="5"/>
+            </g>
+            <path d="M1284 641c15-10 33-14 55-10" fill="none" stroke="#fffdf8" stroke-width="4" stroke-linecap="round" opacity=".75"/>
+          </g>
+
+          <path class="track-ribbon" d="M-70 600c158-102 331-22 512 19 195 45 337-59 506-92 143-28 307 16 470 66" fill="none" stroke="#fffdf8" stroke-width="54" opacity=".58"/>
+          <path class="track-dash" d="M-70 600c158-102 331-22 512 19 195 45 337-59 506-92 143-28 307 16 470 66" fill="none" stroke="#1955bd" stroke-width="2.5" stroke-dasharray="11 18" opacity=".28"/>
+          <path d="M608 681c38-12 74-7 106 14M811 667c31-17 68-18 102-4" fill="none" stroke="#ed5e99" stroke-width="2" opacity=".3" stroke-linecap="round"/>
+
+          <g class="sea-grass">
+            <path d="M101 668c7-19 8-34 3-51M112 669c6-17 17-30 31-37M1283 669c-3-20 2-38 15-53" fill="none" stroke="#1955bd" stroke-width="3" stroke-linecap="round" opacity=".4"/>
+            <circle cx="153" cy="631" r="4" fill="#ed5e99" opacity=".65"/>
+            <circle cx="1322" cy="652" r="4" fill="#ed5e99" opacity=".65"/>
+          </g>
+        </svg>
+
+        <div class="arena-grain" aria-hidden="true"></div>
+
+        <div class="arena-inner">
+          <header class="club-sign">
+            <span class="sign-pin sign-pin-left" aria-hidden="true"></span>
+            <span class="sign-pin sign-pin-right" aria-hidden="true"></span>
+            <div class="sign-board">
+              <span class="sign-kicker" data-i="signKicker">THE OPEN-AIR ANONYMOUS LEAGUE</span>
+              <h1 id="club-title" class="wordmark"><span>PELICAN</span><em>CLUB</em></h1>
+              <div class="sign-foot">
+                <span data-i="signFoot">鹈鹕俱乐部 · 骑行公开赛</span>
+                <span class="sign-est">EST.<b>2026</b></span>
+              </div>
+            </div>
+          </header>
+
+          <div class="stage-strip">
+            <span class="stage-note"><span class="stage-note-wheel" aria-hidden="true"><svg><use href="#icon-wheel"/></svg></span><span data-i="stageNote">8 BIRDS · 7 RIDES · NO NAMES</span></span>
+            <span class="prototype-chip"><span class="prototype-dot" aria-hidden="true"></span><span data-i="demoNotice">DEMO · ILLUSTRATED FIXTURES, NOT MODEL OUTPUT</span></span>
+          </div>
+
+          <div class="battle" id="battle">
+            <div class="plinth-slot" id="slot0" data-side="0">
+              <span class="plinth-halo" aria-hidden="true">
+                <svg viewBox="0 0 360 360">
+                  <circle cx="180" cy="180" r="143" fill="#ffbc9d" opacity=".3"/>
+                  <circle cx="180" cy="180" r="157" fill="none" stroke="#fffdf8" stroke-width="2.5" stroke-dasharray="3 10"/>
+                  <circle cx="180" cy="35" r="4" fill="#ed5e99"/><circle cx="323" cy="180" r="3" fill="#1955bd"/><circle cx="180" cy="325" r="3" fill="#1955bd"/><circle cx="37" cy="180" r="4" fill="#ed5e99"/>
+                </svg>
+              </span>
+              <button class="plinth" type="button" data-vote="0" aria-label="Vote for the left anonymous pelican" disabled>
+                <span class="art-window">
+                  <span class="art-slot" id="art0" aria-hidden="true"></span>
+                  <span class="art-glare" aria-hidden="true"></span>
+                  <span class="anon-tag"><span class="anon-pin" aria-hidden="true"></span><span id="anon0">BIRD 01</span></span>
+                </span>
+                <span class="pedestal">
+                  <span class="pedestal-cap"></span>
+                  <span class="pedestal-face">
+                    <span class="pedestal-id" id="pedestal0">ANON · 01</span>
+                    <span class="pedestal-rings" aria-hidden="true"><i></i><i></i><i></i></span>
+                  </span>
+                </span>
+                <span class="pick-chip">
+                  <span class="pick-text" id="pick0" data-i="pickThis">Pick this ride</span>
+                  <span class="pick-arrow" aria-hidden="true"><svg><use href="#icon-arrow"/></svg></span>
+                </span>
+              </button>
+              <span class="stay-ribbon" id="stay0" aria-hidden="true"><span data-i="stay">STAYS</span></span>
+              <span class="smoke" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
+              <svg class="spiral" viewBox="0 0 120 120" aria-hidden="true"><path d="M60 60c-2-9 10-14 16-6 7 10-3 22-14 22-16 0-25-17-18-31 8-17 31-20 44-7 15 15 13 42-4 55-18 14-47 7-57-12" fill="none" stroke="#ed5e99" stroke-width="4" stroke-linecap="round"/></svg>
+            </div>
+
+            <div class="duel-center" aria-hidden="true">
+              <span class="round-ribbon" id="roundTop">RIDE 01 / 07</span>
+              <span class="vs-wheel"><span class="vs-spokes"></span><span class="vs-text">VS</span></span>
+              <span class="streak-note" id="streakNote"></span>
+            </div>
+
+            <div class="plinth-slot" id="slot1" data-side="1">
+              <span class="plinth-halo" aria-hidden="true">
+                <svg viewBox="0 0 360 360">
+                  <circle cx="180" cy="180" r="143" fill="#ffbc9d" opacity=".3"/>
+                  <circle cx="180" cy="180" r="157" fill="none" stroke="#fffdf8" stroke-width="2.5" stroke-dasharray="3 10"/>
+                  <circle cx="180" cy="35" r="4" fill="#1955bd"/><circle cx="323" cy="180" r="4" fill="#ed5e99"/><circle cx="180" cy="325" r="3" fill="#1955bd"/><circle cx="37" cy="180" r="3" fill="#1955bd"/>
+                </svg>
+              </span>
+              <button class="plinth" type="button" data-vote="1" aria-label="Vote for the right anonymous pelican" disabled>
+                <span class="art-window">
+                  <span class="art-slot" id="art1" aria-hidden="true"></span>
+                  <span class="art-glare" aria-hidden="true"></span>
+                  <span class="anon-tag"><span class="anon-pin" aria-hidden="true"></span><span id="anon1">BIRD 02</span></span>
+                </span>
+                <span class="pedestal">
+                  <span class="pedestal-cap"></span>
+                  <span class="pedestal-face">
+                    <span class="pedestal-id" id="pedestal1">ANON · 02</span>
+                    <span class="pedestal-rings" aria-hidden="true"><i></i><i></i><i></i></span>
+                  </span>
+                </span>
+                <span class="pick-chip">
+                  <span class="pick-text" id="pick1" data-i="pickThis">Pick this ride</span>
+                  <span class="pick-arrow" aria-hidden="true"><svg><use href="#icon-arrow"/></svg></span>
+                </span>
+              </button>
+              <span class="stay-ribbon" id="stay1" aria-hidden="true"><span data-i="stay">STAYS</span></span>
+              <span class="smoke" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
+              <svg class="spiral" viewBox="0 0 120 120" aria-hidden="true"><path d="M60 60c-2-9 10-14 16-6 7 10-3 22-14 22-16 0-25-17-18-31 8-17 31-20 44-7 15 15 13 42-4 55-18 14-47 7-57-12" fill="none" stroke="#ed5e99" stroke-width="4" stroke-linecap="round"/></svg>
+            </div>
+
+            <div class="reveal-ticket" id="revealTicket" role="group" aria-label="Elimination ticket" hidden>
+              <span class="ticket-punch ticket-punch-left" aria-hidden="true"></span>
+              <span class="ticket-punch ticket-punch-right" aria-hidden="true"></span>
+              <span class="ticket-head"><span id="ticketKicker">ONE-WAY DEPARTURE</span><span id="ticketFlight">FLT 03</span></span>
+              <strong class="ticket-title" id="ticketTitle">Flown the coop.</strong>
+              <span class="ticket-model-line"><span id="ticketModelLabel">Loser's model</span><b id="ticketModel"></b></span>
+              <span class="ticket-note" id="ticketNote">The bell is yours to keep.</span>
+              <span class="ticket-foot"><span id="ticketRefund">REFUND: 0 FISH</span><span class="ticket-stamp">OUT</span></span>
+              <span class="ticket-timer" aria-hidden="true"><i></i></span>
+            </div>
+          </div>
+
+          <div class="course-panel">
+            <div class="course-head">
+              <span class="course-kicker" data-i="courseLabel">THE CLUB CIRCUIT</span>
+              <span class="course-count" id="courseCount">4 CHALLENGERS LEFT</span>
+            </div>
+            <ol class="course-track" id="courseTrack" aria-hidden="true"></ol>
+          </div>
+
+          <section class="champion-panel" id="championPanel" aria-labelledby="championTitle" hidden>
+            <span class="champion-burst" aria-hidden="true"></span>
+            <span class="confetti confetti-a" aria-hidden="true"></span>
+            <span class="confetti confetti-b" aria-hidden="true"></span>
+            <span class="confetti confetti-c" aria-hidden="true"></span>
+            <span class="confetti confetti-d" aria-hidden="true"></span>
+            <div class="champion-visual">
+              <span class="champion-crown" aria-hidden="true"><svg><use href="#icon-crown"/></svg></span>
+              <div class="champion-frame">
+                <div class="champion-art" id="championArt" aria-hidden="true"></div>
+                <span class="champion-sash" data-i="champion">CLUB CHAMPION</span>
+              </div>
+              <span class="champion-plinth" aria-hidden="true"><i></i><b>01</b></span>
+            </div>
+            <div class="champion-copy">
+              <span class="eyebrow" data-i="championKicker">THE LAST BIRD ON THE ISLAND</span>
+              <h2 id="championTitle">—</h2>
+              <p class="champion-model"><span data-i="modelLabel">Model</span> <strong id="championModel">—</strong></p>
+              <p class="champion-statline" id="championStatline"></p>
+              <p class="champion-note" data-i="championNote">Seven rides. Every identity is now public.</p>
+              <button class="text-button" type="button" data-action="details" id="championDetails">
+                <span data-i="viewChampion">View champion card</span><svg aria-hidden="true"><use href="#icon-arrow"/></svg>
+              </button>
+            </div>
+          </section>
+        </div>
+
+        <span class="scene-sticker" aria-hidden="true">
+          <span>NO NAMES</span>
+          <b>UNTIL THE FLY-OFF</b>
+        </span>
+      </div>
+
+      <div class="console" id="console">
+        <div class="console-copy">
+          <span class="console-kicker" id="consoleKicker">THE NEXT RIDE</span>
+          <h2 id="consoleTitle">Two anonymous pelicans want your vote.</h2>
+          <p id="consoleBody">Judge the art, not the model. One bird stays; the other gets launched.</p>
+          <span class="console-model-reveal" id="consoleModelReveal" hidden></span>
+        </div>
+        <div class="console-side">
+          <div class="console-meta" id="consoleMeta">
+            <span><svg aria-hidden="true"><use href="#icon-wheel"/></svg><span data-i="localOnly">LOCAL DEMO · SAVED ON THIS DEVICE</span></span>
+            <span data-i="scoreRule">WIN +1 · LOSE −1</span>
+          </div>
+          <button class="primary-action" type="button" data-action="start" id="startButton">
+            <span class="primary-bell" aria-hidden="true"><svg><use href="#icon-bell"/></svg></span>
+            <span id="startLabel">Ring the bell</span>
+            <span class="primary-arrow" aria-hidden="true"><svg><use href="#icon-arrow"/></svg></span>
+          </button>
+          <button class="skip-action" type="button" data-action="skip" id="skipButton" hidden>
+            <span id="skipLabel">Next challenger</span><svg aria-hidden="true"><use href="#icon-arrow"/></svg>
+          </button>
+          <a class="register-link" id="registerLink" href="#register" hidden>
+            <span data-i="seeRegister">See the club register</span><span aria-hidden="true">↓</span>
+          </a>
+          <div class="vote-hint" id="voteHint" aria-hidden="true">
+            <span class="vote-hint-number">1</span><span class="vote-hint-number">2</span>
+            <span class="vote-hint-copy" data-i="voteHint">Tap a plinth to choose</span>
+            <svg><use href="#icon-arrow"/></svg>
+          </div>
+          <div class="minimum-timer" id="revealTimer" aria-hidden="true"><i></i></div>
+        </div>
+        <p class="sr-only" id="consoleLiveStatus" aria-live="polite"></p>
+      </div>
+    </section>
+
+    <section class="clubhouse" aria-labelledby="rulesTitle">
+      <article class="rules-card">
+        <header class="panel-head">
+          <span class="eyebrow" data-i="rulesKicker">HOUSE NOTES · READ BETWEEN RIDES</span>
+          <h2 id="rulesTitle" data-i="rulesTitle">Three rules of the club.</h2>
+        </header>
+
+        <ol class="rules-list">
+          <li>
+            <span class="rule-number" aria-hidden="true">01</span>
+            <div>
+              <h3 data-i="rule1Title">One prompt. Eight birds.</h3>
+              <p data-i="rule1Body">Every match starts from the same Chinese prompt and the same fictional demo deck.</p>
+            </div>
+          </li>
+          <li>
+            <span class="rule-number" aria-hidden="true">02</span>
+            <div>
+              <h3 data-i="rule2Title">Watch the art, not the name.</h3>
+              <p data-i="rule2Body">Models stay hidden during voting. The loser's model is revealed for one quick send-off.</p>
+            </div>
+          </li>
+          <li>
+            <span class="rule-number" aria-hidden="true">03</span>
+            <div>
+              <h3 data-i="rule3Title">Win, stay. Lose, fly.</h3>
+              <p data-i="rule3Body">A win is +1, a loss is −1. Seven rides unlock the register and the full local ranking.</p>
+            </div>
+          </li>
+        </ol>
+
+        <div class="prompt-pass">
+          <span class="prompt-pass-label" data-i="promptLabel">SHARED PROMPT · KEPT IN CHINESE</span>
+          <p lang="zh-CN" id="rulesPrompt">请用 SVG 绘制一只正在骑自行车的鹈鹕，并通过 SVG 动画表现蹬踏和车轮转动。</p>
+          <span class="prompt-pass-stamp" aria-hidden="true">SVG</span>
+        </div>
+
+        <p class="test-note" data-i="testNote">The real test is not built: one OpenCode provider, platform and harness; one exact prompt; model, version, date and duration published; SVG kept unedited. These eight illustrations are handmade placeholders, not model output.</p>
+      </article>
+
+      <article class="register-card" id="register">
+        <header class="panel-head register-head">
+          <div>
+            <span class="eyebrow" data-i="registerKicker">THE CLUB REGISTER</span>
+            <h2 data-i="registerTitle">The full local ranking.</h2>
+          </div>
+          <span class="register-count" id="registerCount">LOCKED · 08</span>
+        </header>
+
+        <div class="register-lock" id="registerLock">
+          <div class="envelope" aria-hidden="true">
+            <span class="envelope-flap"></span>
+            <span class="envelope-seal"><svg><use href="#icon-lock"/></svg></span>
+          </div>
+          <h3 data-i="lockedTitle">Sealed until the final bell.</h3>
+          <p data-i="lockedBody">Finish all seven rides to open every model dossier and the local scores.</p>
+          <span class="lock-note" data-i="lockedNote">NO PEEKING · NO MODEL NAMES</span>
+        </div>
+
+        <div class="ranking" id="ranking" hidden></div>
+        <p class="register-foot" id="registerFoot" hidden data-i="registerFoot">Scores live in this browser only. Demo points, not a real model evaluation.</p>
+      </article>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="footer-brand">
+      <span class="footer-mark" aria-hidden="true">C</span>
+      <span><b>PELICAN CLUB</b><small data-i="footerTag">A small, unofficial arena by the sea.</small></span>
+    </div>
+    <p class="footer-note" data-i="footerNote">LOCAL DEMO · 8 ILLUSTRATIONS · NO LOGIN · NO REAL-MODEL CLAIMS</p>
+    <nav class="footer-nav" aria-label="Footer navigation">
+      <a href="../" data-i="navAllLong">All arenas</a>
+      <a href="../v1/">A · Paper Riot</a>
+      <a href="../v2/">B · Night Circuit</a>
+    </nav>
+  </footer>
+
+  <dialog class="details-dialog" id="detailsDialog" aria-labelledby="detailTitle">
+    <div class="dialog-shell">
+      <header class="dialog-head">
+        <div>
+          <span class="eyebrow" id="dialogKicker" data-i="dialogKicker">CLUB DOSSIER · DEMO FIXTURE</span>
+          <h2 id="detailTitle">—</h2>
+        </div>
+        <button class="dialog-close" type="button" data-action="close-details" id="closeDetails" aria-label="Close details">
+          <svg aria-hidden="true"><use href="#icon-close"/></svg>
+        </button>
+      </header>
+
+      <div class="dialog-art" id="detailArt" aria-hidden="true"></div>
+
+      <div class="detail-grid">
+        <div class="detail-cell"><span data-i="modelLabel">Model</span><strong id="detailModel">—</strong></div>
+        <div class="detail-cell"><span data-i="providerLabel">Provider</span><strong id="detailProvider">—</strong></div>
+        <div class="detail-cell"><span data-i="recordLabel">Record</span><strong id="detailRecord">—</strong></div>
+        <div class="detail-cell"><span data-i="scoreLabel">Local score</span><strong id="detailScore">—</strong></div>
+        <div class="detail-cell"><span data-i="generatedLabel">Generated</span><strong data-i="notGenerated">Demo fixture, not generated</strong></div>
+        <div class="detail-cell"><span data-i="durationLabel">Duration</span><strong>—</strong></div>
+      </div>
+
+      <p class="dialog-disclaimer" data-i="dialogDisclaimer">This drawing is an illustrative demo fixture. It was not produced by the model named here and says nothing about that model's ability.</p>
+
+      <div class="dialog-prompt">
+        <span class="eyebrow" data-i="dialogPromptLabel">SHARED PROMPT · ALWAYS CHINESE</span>
+        <p lang="zh-CN" id="detailPrompt"></p>
+      </div>
+
+      <div class="dialog-actions">
+        <button class="copy-action" type="button" data-action="copy" id="copyButton">
+          <svg aria-hidden="true"><use href="#icon-copy"/></svg>
+          <span id="copyLabel">Copy prompt</span>
+        </button>
+        <span class="copy-status" id="copyStatus" role="status"></span>
+      </div>
+    </div>
+  </dialog>
+
+  <div class="sr-only" id="announcer" aria-live="polite" aria-atomic="true"></div>
+
+  <script src="../shared/peli.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,342 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PELIARENA · 鹈鹕大战 — PAPER RIOT</title>
+<meta name="description" content="PAPER RIOT — 非官方、仅本机的鹈鹕格斗卡原型。8 张插画示意 SVG，7 场匿名对决。An unofficial local-only pelican fight-card prototype.">
+<meta name="theme-color" content="#25243a">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' fill='%2325243a'/%3E%3Ccircle cx='32' cy='31' r='21' fill='%23ffd648'/%3E%3Ctext x='32' y='42' text-anchor='middle' font-family='Arial Black, sans-serif' font-size='27' fill='%2325243a'%3EP%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="./styles.css">
+</head>
+<body data-phase="idle" data-lang="zh">
+<a class="skip-link" href="#main">跳到主要内容 / Skip to content</a>
+<div class="grain" aria-hidden="true"></div>
+
+<header class="masthead">
+  <div class="masthead-in">
+    <a class="brand" href="../" aria-label="PELIARENA — all prototypes">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 48 48" role="presentation"><circle cx="24" cy="24" r="16" fill="#ffd648"/><path d="M24 4v6M24 38v6M4 24h6M38 24h6M10 10l4 4M34 34l4 4M38 10l-4 4M14 34l-4 4" stroke="#ffd648" stroke-width="2.4"/><path d="M18 17h12l-2 16H20Z" fill="#25243a"/><circle cx="24" cy="22" r="2.4" fill="#ffd648"/></svg>
+      </span>
+      <span class="brand-type"><b>PELIARENA</b><small data-i="brandSub">FIGHT CARD CLUB · 非官方</small></span>
+    </a>
+    <nav class="proto-nav" aria-label="Prototype versions" data-i-aria="navAria">
+      <a class="proto-all" href="../"><span class="nav-arrow" aria-hidden="true">←</span> <span data-i="navAll">全部原型</span></a>
+      <span class="proto-links">
+        <a class="is-current" href="./" aria-current="page">A</a>
+        <a href="../v2/">B</a>
+        <a href="../v3/">C</a>
+      </span>
+    </nav>
+    <div class="masthead-tools">
+      <span class="proto-badge"><i aria-hidden="true">✳</i> <span data-i="badge">非官方 · 演示</span></span>
+      <button class="lang-btn" type="button" data-action="language" aria-label="切换到 English" data-i-aria="langSwitch">
+        <span class="lang-opt is-on" data-lang-opt="zh">中</span><span class="lang-slash" aria-hidden="true">/</span><span class="lang-opt" data-lang-opt="en">EN</span>
+      </button>
+    </div>
+  </div>
+</header>
+
+<div class="ticker" aria-hidden="true"><div class="ticker-track" id="tickerTrack"></div></div>
+
+<main class="shell" id="main">
+  <div class="boot-error" id="bootError" role="alert" hidden>
+    <b data-i="engineMissing">共享引擎未加载</b>
+    <p data-i="engineMissingBody">缺少 ../shared/peli.js，或引擎初始化失败。请确认文件存在后刷新。</p>
+  </div>
+
+  <section class="hero" id="hero" aria-labelledby="heroTitle">
+    <div class="hero-copy">
+      <p class="kicker"><span class="kicker-rule" aria-hidden="true"></span><span data-i="heroKicker">第 001 期 · 非官方鹈鹕格斗夜</span></p>
+      <h1 class="hero-title" id="heroTitle" aria-label="PELIARENA">
+        <span class="hero-line hero-line-a">PELI</span>
+        <span class="hero-line hero-line-b">ARENA</span>
+      </h1>
+      <p class="zh-title"><span data-i="titleZh">鹈鹕大战</span></p>
+      <p class="hero-lede" data-i="heroLede">同一条提示词，八只鹈鹕，七场匿名对决。只看画，不看模型。</p>
+
+      <div class="hero-cta">
+        <button class="deal-btn" type="button" data-action="start" aria-describedby="dealHint">
+          <span class="deal-btn__text">
+            <span class="deal-btn__main" data-i="dealCta">发牌 · 开战</span>
+            <span class="deal-btn__sub" data-i="dealSub">随机洗牌 · 本机进行</span>
+          </span>
+          <span class="deal-btn__arrow" aria-hidden="true">→</span>
+        </button>
+        <p class="deal-hint" id="dealHint" data-i="dealHint">随机发牌 · 赢家守擂 · 7 场定冠军</p>
+      </div>
+
+      <div class="rally-stamps" role="group" aria-label="演示规模：8 只鹈鹕，7 场对决，1 位冠军" data-i-aria="statsAria">
+        <span class="rally-stamp"><b id="statBirds">08</b><i data-i="statBirds">只鹈鹕</i></span>
+        <span class="rally-stamp"><b id="statFights">07</b><i data-i="statFights">场对决</i></span>
+        <span class="rally-stamp"><b>01</b><i data-i="statChampion">位冠军</i></span>
+      </div>
+
+      <p class="prod-note"><span class="prod-tag" data-i="demoTag">DEMO</span><span data-i="prodNote">正式版目标 40 只 / 39 场，本演示未实现。</span></p>
+      <a class="rules-link" href="#rules"><span data-i="rulesLink">先读规则</span><span aria-hidden="true">↓</span></a>
+    </div>
+
+    <div class="fan-stage" aria-hidden="true">
+      <div class="fan-sun"></div>
+      <div class="fan" id="fan"></div>
+      <div class="fan-band">
+        <span class="fan-band__label" data-i="fanSeal">SEALED DECK</span>
+        <b class="fan-band__count" id="fanBandCount">08</b>
+        <span class="fan-band__note" data-i="fanBandNote">8 张 · 本机洗牌</span>
+        <span class="fan-wax">P</span>
+      </div>
+      <span class="sticker sticker--no-names">NO NAMES<i data-i="stickerBlind">匿名投票</i></span>
+      <span class="sticker sticker--reveal">1.5s<i data-i="stickerReveal">模型揭晓</i></span>
+      <span class="fan-cross fan-cross--a">+</span>
+      <span class="fan-cross fan-cross--b">+</span>
+    </div>
+  </section>
+
+  <section class="arena" id="arena" aria-labelledby="arenaTitle" hidden>
+    <div class="arena-head">
+      <div class="arena-title-wrap">
+        <p class="kicker"><span class="kicker-rule" aria-hidden="true"></span><span data-i="arenaKicker">THE TABLE / 牌桌</span></p>
+        <h2 class="arena-title" id="arenaTitle" tabindex="-1" data-i="arenaTitle">匿名对决</h2>
+        <p class="arena-sr" id="roundAria" aria-live="off">第 1 场，共 7 场</p>
+      </div>
+      <div class="arena-meter-wrap">
+        <div class="round-display">
+          <span class="round-word" data-i="roundWord">ROUND</span>
+          <b id="roundNum">01</b>
+          <i id="roundTotal">/ 07</i>
+        </div>
+        <div class="pips" id="pips" aria-hidden="true"></div>
+        <div class="meters">
+          <span class="meter"><i data-i="deckLabel">牌堆 DECK</i><b id="deckLeft">06</b><em data-i="meterLeft">剩余</em></span>
+          <span class="meter"><i data-i="streakLabel">连胜 STREAK</i><b id="streakVal">—</b></span>
+        </div>
+      </div>
+      <span class="arena-stamp" aria-hidden="true">BLIND<br>VOTE</span>
+    </div>
+
+    <div class="table" id="table">
+      <span class="reg reg--tl" aria-hidden="true"></span>
+      <span class="reg reg--tr" aria-hidden="true"></span>
+      <span class="reg reg--bl" aria-hidden="true"></span>
+      <span class="reg reg--br" aria-hidden="true"></span>
+      <span class="table-edge table-edge--l" aria-hidden="true">PELIARENA · TABLE 01 · ILLUSTRATIVE SVG ONLY</span>
+      <span class="table-edge table-edge--r" aria-hidden="true">NO MODEL ATTRIBUTION · 演示样本</span>
+
+      <div class="duel">
+        <button class="fight-card" type="button" data-vote="0" id="card0" disabled aria-describedby="cardHelp">
+          <span class="card-ghost" aria-hidden="true"><span class="ghost-q">?</span><span class="ghost-word">OUT</span></span>
+          <span class="card-face">
+            <span class="card-head">
+              <span class="card-serial" aria-hidden="true">A</span>
+              <span class="card-anon" aria-hidden="true">ANON</span>
+            </span>
+            <span class="card-art"><span class="art" data-art="0"></span></span>
+            <span class="card-foot">
+              <span class="card-tag" id="tag0">CONTESTANT A</span>
+              <span class="card-pick" data-i="pick">选它 PICK →</span>
+            </span>
+            <span class="card-seal" aria-hidden="true"><i>✶</i> SEALED IN THE ARENA <i>✶</i></span>
+            <span class="card-micro" aria-hidden="true">PELIARENA · ILLUSTRATIVE SVG · NO MODEL ATTRIBUTION</span>
+          </span>
+          <span class="ko-stamp" aria-hidden="true"><em>K.O.</em><b>OUT</b><span data-i="koSub">出局 · DEFEATED</span></span>
+          <span class="win-ticket" aria-hidden="true"><b>+1</b><span data-i="winnerStamp">守擂 STAYS</span></span>
+          <span class="scraps" aria-hidden="true"></span>
+        </button>
+
+        <div class="vs" aria-hidden="true"><span class="vs-star"><b>VS</b><i>BLIND</i></span></div>
+
+        <button class="fight-card" type="button" data-vote="1" id="card1" disabled aria-describedby="cardHelp">
+          <span class="card-ghost" aria-hidden="true"><span class="ghost-q">?</span><span class="ghost-word">OUT</span></span>
+          <span class="card-face">
+            <span class="card-head">
+              <span class="card-serial" aria-hidden="true">B</span>
+              <span class="card-anon" aria-hidden="true">ANON</span>
+            </span>
+            <span class="card-art"><span class="art" data-art="1"></span></span>
+            <span class="card-foot">
+              <span class="card-tag" id="tag1">CONTESTANT B</span>
+              <span class="card-pick" data-i="pick">选它 PICK →</span>
+            </span>
+            <span class="card-seal" aria-hidden="true"><i>✶</i> SEALED IN THE ARENA <i>✶</i></span>
+            <span class="card-micro" aria-hidden="true">PELIARENA · ILLUSTRATIVE SVG · NO MODEL ATTRIBUTION</span>
+          </span>
+          <span class="ko-stamp" aria-hidden="true"><em>K.O.</em><b>OUT</b><span data-i="koSub">出局 · DEFEATED</span></span>
+          <span class="win-ticket" aria-hidden="true"><b>+1</b><span data-i="winnerStamp">守擂 STAYS</span></span>
+          <span class="scraps" aria-hidden="true"></span>
+        </button>
+      </div>
+
+      <div class="table-foot">
+        <div class="battle-foot" id="battleFoot">
+          <p class="vote-hint"><b data-i="voteHint">点一张牌投票 · 只看画</b><span data-i="scoreRule">胜者 +1 · 败者 −1</span></p>
+        </div>
+        <div class="reveal-foot" id="revealFoot" hidden>
+          <div class="reveal-strip">
+            <span class="reveal-kicker" data-i="revealTag">LOSER REVEALED / 输家揭晓</span>
+            <p class="reveal-name"><b id="revealModel">—</b><span id="revealMeta"></span></p>
+            <p class="reveal-rule"><span id="revealLine"></span></p>
+            <button class="skip-btn" type="button" data-action="skip" id="skipBtn" aria-label="跳过揭晓，直接进入下一场" data-i-aria="skipAria">
+              <span data-i="skip">跳过揭晓</span><b aria-hidden="true">→</b>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="arena-footnotes">
+      <p class="prompt-line"><span class="prompt-tag">PROMPT</span><span id="arenaPrompt">—</span></p>
+      <p class="result-hint" data-i="resultHint">模型身份只在输家揭晓或最终加冕时公开。</p>
+    </div>
+  </section>
+
+  <section class="finale" id="finale" aria-labelledby="finaleTitle" hidden>
+    <div class="finale-burst" aria-hidden="true"></div>
+    <div class="finale-head">
+      <p class="kicker"><span class="kicker-rule" aria-hidden="true"></span><span data-i="champKicker">THE LAST BIRD STANDING / 最后一只鹈鹕</span></p>
+      <h2 class="finale-title" id="finaleTitle" tabindex="-1"><span>CHAMPION</span><em data-i="champZh">冠军</em></h2>
+      <p class="finale-sub" data-i="champBody">你把它留到了最后。</p>
+    </div>
+    <div class="champ-grid">
+      <div class="champ-card">
+        <div class="champ-art-frame">
+          <div class="art" id="champArt"></div>
+          <span class="champ-sash" aria-hidden="true">CHAMPION</span>
+          <span class="champ-score-stamp"><b id="champScore">+0</b><i data-i="champScoreLabel">最终得分</i></span>
+        </div>
+        <div class="champ-info">
+          <p class="card-dossier-tag" data-i="modelLabel">模型</p>
+          <h3 id="champModel">—</h3>
+          <p class="champ-nick" id="champNick"></p>
+          <p class="champ-provider" id="champProvider"></p>
+          <p class="champ-record" id="champRecord"></p>
+          <button class="btn-ghost" type="button" data-action="details" id="champDetails" data-bird=""><span data-i="champDetails">查看档案</span> <span aria-hidden="true">→</span></button>
+        </div>
+      </div>
+      <aside class="champ-aside">
+        <p class="champ-note" data-i="replayNote">累计分会保留；新一轮重新洗牌。</p>
+        <button class="deal-btn deal-btn--small" type="button" data-action="start">
+          <span class="deal-btn__text">
+            <span class="deal-btn__main" data-i="replay">再打一轮</span>
+            <span class="deal-btn__sub" data-i="replaySub">累计分保留</span>
+          </span>
+          <span class="deal-btn__arrow" aria-hidden="true">→</span>
+        </button>
+        <p class="champ-local" data-i="champLocal">本机数据 · 无真实模型结果</p>
+        <div class="champ-scraps" id="champScraps" aria-hidden="true"></div>
+      </aside>
+    </div>
+  </section>
+
+  <section class="board" id="board" aria-label="本机榜单 / Local board" data-i-aria="boardAria">
+    <div class="sealed-board" id="sealedBoard">
+      <div class="sealed-copy">
+        <p class="kicker"><span class="kicker-rule" aria-hidden="true"></span><span data-i="sealedKicker">THE BOARD / 榜单</span></p>
+        <h2 data-i="sealedTitle">榜单封存</h2>
+        <p data-i="sealedBody">打完 7 场，蜡封自己裂开。</p>
+        <span class="sealed-meta" data-i="sealedMeta">LOCAL ONLY · 本机数据</span>
+      </div>
+      <div class="wax-seal" aria-hidden="true"><span>P</span><i>SEALED</i></div>
+      <span class="sealed-stamp" aria-hidden="true">DO NOT OPEN<br>UNTIL<br>FIGHT 07</span>
+    </div>
+
+    <div class="board-open" id="boardOpen" hidden>
+      <div class="board-head">
+        <p class="kicker"><span class="kicker-rule" aria-hidden="true"></span><span data-i="sealedKicker">THE BOARD / 榜单</span></p>
+        <h2 data-i="boardTitle">本机野榜</h2>
+        <p data-i="boardSub">按累计得分排序 · 仅保存在当前浏览器</p>
+      </div>
+      <div class="board-cols" aria-hidden="true">
+        <span data-i="boardRank">名次</span>
+        <span data-i="boardCard">卡片 / 模型</span>
+        <span data-i="boardWins">胜</span>
+        <span data-i="boardLosses">负</span>
+        <span data-i="boardMatches">场</span>
+        <span data-i="boardScore">得分</span>
+      </div>
+      <div class="board-list" id="boardList"></div>
+      <p class="board-note" data-i="boardNote">再次开打会隐藏榜单，但累计分会保留。</p>
+    </div>
+  </section>
+
+  <section class="rules" id="rules" aria-labelledby="rulesTitle">
+    <div class="rules-head">
+      <p class="kicker"><span class="kicker-rule" aria-hidden="true"></span><span data-i="rulesKicker">THE RULES / 规则</span></p>
+      <h2 id="rulesTitle" data-i="rulesTitle">看画，不看名字。</h2>
+      <p class="rules-lede" data-i="rulesLede">不拼参数，拼眼缘。这张 AI 野榜，由你投出来。</p>
+    </div>
+    <div class="rules-grid">
+      <article class="rule"><span class="rule-no" aria-hidden="true">01</span><h3 data-i="r1t">同一道题</h3><p data-i="r1b">正式测试会用同一条中文提示词。</p></article>
+      <article class="rule"><span class="rule-no" aria-hidden="true">02</span><h3 data-i="r2t">随机对打</h3><p data-i="r2b">洗牌开局，赢家守擂。</p></article>
+      <article class="rule"><span class="rule-no" aria-hidden="true">03</span><h3 data-i="r3t">输家揭晓</h3><p data-i="r3b">每场只揭晓输家的模型。</p></article>
+      <article class="rule"><span class="rule-no" aria-hidden="true">04</span><h3 data-i="r4t">打完开榜</h3><p data-i="r4b">7 场后加冕并解锁榜单。</p></article>
+    </div>
+    <div class="prompt-slip">
+      <span class="prompt-slip__label" data-i="promptLabel">THE PROMPT / 统一提示词</span>
+      <p class="prompt-slip__text" id="rulesPrompt">—</p>
+      <span class="prompt-slip__locale" data-i="promptLocaleNote">提示词固定为中文，不随界面语言改变。</span>
+    </div>
+    <p class="disclosure"><b data-i="disclosureTitle">演示声明</b><span data-i="disclosure">8 张图均为项目自绘插画示意 SVG，并非 AI 模型生成。</span></p>
+  </section>
+</main>
+
+<footer class="site-foot">
+  <div class="foot-top">
+    <p class="foot-brand">PELIARENA <span>© 2026</span></p>
+    <nav class="foot-nav" aria-label="Prototype versions" data-i-aria="navAria">
+      <a href="../"><span data-i="navAll">全部原型</span></a>
+      <a href="./" aria-current="page">A · PAPER RIOT</a>
+      <a href="../v2/">B · NIGHT CIRCUIT</a>
+      <a href="../v3/">C · PELICAN CLUB</a>
+    </nav>
+  </div>
+  <p class="foot-fine"><span data-i="footerTag">非官方 · 本地原型 · 无真实 AI 结果</span><span class="foot-dot" aria-hidden="true">·</span><span data-i="footerFine">所有图形为插画示意 SVG。</span></p>
+</footer>
+
+<dialog class="dossier-dialog" id="dossier" aria-labelledby="dossierTitle">
+  <div class="dossier">
+    <header class="dossier-head">
+      <div>
+        <p class="kicker"><span class="kicker-rule" aria-hidden="true"></span><span data-i="dossierKicker">CARD DOSSIER / 卡片档案</span></p>
+        <h2 id="dossierTitle" tabindex="-1" data-i="dossierTitle">卡片档案</h2>
+      </div>
+      <button class="icon-btn" type="button" data-action="close" aria-label="关闭" data-i-aria="close">✕</button>
+    </header>
+    <div class="dossier-grid">
+      <div class="dossier-art-frame">
+        <div class="art" id="dossierArt"></div>
+        <span class="dossier-demo" data-i="demoFixture">DEMO FIXTURE / 演示样本</span>
+      </div>
+      <div class="dossier-info">
+        <p class="dossier-label" data-i="modelLabel">模型</p>
+        <h3 class="dossier-model" id="dossierModel">—</h3>
+        <p class="dossier-nick" id="dossierNick"></p>
+        <dl class="spec">
+          <div><dt data-i="providerLabel">平台 / 供应商</dt><dd id="dossierProvider">—</dd></div>
+          <div><dt data-i="versionLabel">版本</dt><dd data-i="notGeneratedShort">—</dd></div>
+          <div><dt data-i="dateLabel">生成日期</dt><dd data-i="notGenerated">未生成（演示样本）</dd></div>
+          <div><dt data-i="durationLabel">耗时</dt><dd data-i="notGeneratedShort">—</dd></div>
+        </dl>
+        <div class="prompt-box">
+          <span data-i="dossierPromptLabel">SHARED PROMPT / 统一提示词</span>
+          <p class="select-all" id="dossierPrompt">—</p>
+        </div>
+        <div class="dossier-actions">
+          <button class="btn-primary copy-btn" type="button" data-action="copy" id="copyBtn"><span data-i="copy">复制提示词</span><span aria-hidden="true">⧉</span></button>
+          <button class="btn-ghost save-btn" type="button" data-action="save" id="saveBtn" hidden><span data-i="save">保存 SVG</span><span aria-hidden="true">↓</span></button>
+          <span class="copy-status" id="copyStatus" role="status" aria-live="polite"></span>
+        </div>
+        <p class="dossier-note" data-i="dossierNote">演示档案：图形为项目自绘示意 SVG。</p>
+      </div>
+    </div>
+  </div>
+</dialog>
+
+<p class="sr-only" id="cardHelp" data-i="cardHelp">你的选择立即计分：胜者 +1，败者 −1。</p>
+<p class="sr-only" id="live" aria-live="polite"></p>
+<noscript><div class="noscript">需要 JavaScript 才能发牌。 / JavaScript is required to deal the cards.</div></noscript>
+
+<script src="../shared/peli.js"></script>
+<script src="./app.js"></script>
+</body>
+</html>
