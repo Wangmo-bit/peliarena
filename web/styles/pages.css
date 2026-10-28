@@ -15,6 +15,13 @@
   padding: var(--space-sm) var(--size-gutter-phone) var(--space-lg);
 }
 
+/* Route changes focus #main for screen readers; the whole-page focus ring is
+   visually noisy and redundant with the skip link. */
+.main:focus,
+.main:focus-visible {
+  outline: none;
+}
+
 .view {
   width: 100%;
 }
@@ -517,5 +524,353 @@ html[lang="en"] .title-lockup__en {
 @media (prefers-reduced-motion: reduce) {
   .tagline__text::after {
     transform: none;
+  }
+}
+
+/* P2 battle: one minimal hand-drawn stage, two fixed rider slots and a
+   centered VS. Only the loser slot is animated/replaced; the winner image is
+   never rebuilt. */
+.battle {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xl);
+  padding-block: var(--space-sm) var(--space-lg);
+}
+
+.battle__top {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-sm);
+  max-width: var(--size-content-max);
+  margin: 0 auto;
+  text-align: center;
+}
+
+.battle__count {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2xs);
+  color: var(--color-ink);
+  font-size: var(--text-lg);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-tight);
+}
+
+.battle__count strong {
+  color: var(--color-blue);
+  font-family: var(--font-hand);
+  font-size: var(--text-2xl);
+  font-weight: var(--weight-regular);
+  line-height: var(--leading-tight);
+}
+
+.battle__progress {
+  width: min(100%, 30rem);
+  height: var(--size-progress-height);
+  overflow: hidden;
+  appearance: none;
+  border: var(--border-hairline) solid var(--color-line-strong);
+  border-radius: var(--radius-pill);
+  background-color: var(--color-paper-soft);
+}
+
+.battle__progress::-webkit-progress-bar {
+  border-radius: var(--radius-pill);
+  background-color: var(--color-paper-soft);
+}
+
+.battle__progress::-webkit-progress-value {
+  border-radius: var(--radius-pill);
+  background-color: var(--color-blue);
+}
+
+.battle__progress::-moz-progress-bar {
+  border-radius: var(--radius-pill);
+  background-color: var(--color-blue);
+}
+
+.battle__instruction {
+  color: var(--color-ink-soft);
+  font-size: var(--text-lg);
+  line-height: var(--leading-snug);
+}
+
+.arena {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: end;
+  gap: var(--space-md);
+  width: 100%;
+  min-height: var(--size-battle-stage);
+  isolation: isolate;
+}
+
+.arena__scene {
+  position: absolute;
+  inset: 0;
+  z-index: var(--z-scene);
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center bottom;
+  opacity: var(--opacity-soft);
+  pointer-events: none;
+}
+
+.rider-slot {
+  position: relative;
+  z-index: var(--z-rider);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-lg);
+  min-width: 0;
+}
+
+.rider-slot__stage {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  width: 100%;
+  height: var(--size-battle-stage);
+  min-width: 0;
+}
+
+.rider-slot__art {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+}
+
+.rider__img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: center bottom;
+}
+
+.battle__vote {
+  width: 100%;
+  height: var(--size-control-battle);
+  font-size: var(--text-md);
+}
+
+.battle__vote:disabled {
+  opacity: var(--opacity-muted);
+}
+
+.arena__vs {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  align-self: center;
+  color: var(--color-blue);
+  font-family: var(--font-hand);
+  font-size: var(--text-3xl);
+  font-weight: var(--weight-regular);
+  line-height: var(--leading-tight);
+  letter-spacing: var(--tracking-display);
+  transform: rotate(-5deg);
+  z-index: var(--z-fx);
+}
+
+.arena__vs span:last-child {
+  color: var(--color-yellow);
+}
+
+.rider-slot__reveal {
+  position: absolute;
+  top: var(--space-sm);
+  left: 50%;
+  z-index: var(--z-fx);
+  width: min(100%, var(--size-reveal-width));
+  padding: var(--space-md);
+  border: var(--border-ink) solid var(--color-ink);
+  border-radius: var(--radius-sketch-md);
+  background-color: var(--color-paper-warm);
+  box-shadow: var(--shadow-card);
+  text-align: center;
+  transform: translateX(-50%) rotate(-2deg);
+}
+
+.rider-slot__reveal[hidden] {
+  display: none;
+}
+
+.rider-slot__reveal-kicker {
+  color: var(--color-danger);
+  font-family: var(--font-hand);
+  font-size: var(--text-xl);
+  line-height: var(--leading-tight);
+}
+
+.rider-slot__reveal-name {
+  margin-top: var(--space-2xs);
+  color: var(--color-ink);
+  font-size: var(--text-sm);
+  line-height: var(--leading-snug);
+}
+
+.rider-slot__reveal-name strong {
+  font-weight: var(--weight-semibold);
+}
+
+.rider-slot__reveal-joke {
+  margin-top: var(--space-2xs);
+  color: var(--color-ink-muted);
+  font-size: var(--text-xs);
+  line-height: var(--leading-snug);
+}
+
+.rider-slot--left.is-defeated .rider__img {
+  animation: rider-defeat-left var(--motion-duration-defeat) var(--motion-easing-exit) forwards;
+}
+
+.rider-slot--right.is-defeated .rider__img {
+  animation: rider-defeat-right var(--motion-duration-defeat) var(--motion-easing-exit) forwards;
+}
+
+.rider-slot--left.is-entering .rider__img {
+  animation: rider-enter-left var(--motion-duration-entry) var(--motion-easing-bounce) both;
+}
+
+.rider-slot--right.is-entering .rider__img {
+  animation: rider-enter-right var(--motion-duration-entry) var(--motion-easing-bounce) both;
+}
+
+.battle__footer {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-sm) var(--space-lg);
+  min-height: var(--size-touch);
+  color: var(--color-ink-soft);
+  font-size: var(--text-sm);
+  line-height: var(--leading-snug);
+}
+
+.battle__hint {
+  color: var(--color-ink-soft);
+}
+
+.battle__status {
+  color: var(--color-blue-deep);
+}
+
+.battle__status:empty {
+  display: none;
+}
+
+.battle__exit {
+  margin-left: auto;
+  color: var(--color-ink-soft);
+}
+
+.app[data-view="battle"] .site-footer {
+  display: none;
+}
+
+@keyframes rider-defeat-left {
+  to {
+    opacity: 0;
+    transform: translateX(-28%) rotate(-12deg);
+  }
+}
+
+@keyframes rider-defeat-right {
+  to {
+    opacity: 0;
+    transform: translateX(28%) rotate(12deg);
+  }
+}
+
+@keyframes rider-enter-left {
+  from {
+    opacity: 0;
+    transform: translateX(-24%) rotate(-6deg);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0) rotate(0);
+  }
+}
+
+@keyframes rider-enter-right {
+  from {
+    opacity: 0;
+    transform: translateX(24%) rotate(6deg);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0) rotate(0);
+  }
+}
+
+@media (min-width: 48rem) {
+  .battle {
+    gap: var(--space-2xl);
+    padding-block: var(--space-md) var(--space-2xl);
+  }
+
+  .battle__top {
+    gap: var(--space-md);
+  }
+
+  .battle__instruction {
+    font-size: var(--text-xl);
+  }
+
+  .arena {
+    gap: var(--space-xl);
+    min-height: var(--size-battle-stage);
+  }
+
+  .rider-slot {
+    gap: var(--space-xl);
+  }
+
+  .rider-slot__stage {
+    height: var(--size-battle-stage);
+  }
+}
+
+@media (max-width: 48rem) {
+  .arena {
+    min-height: var(--size-battle-stage-phone);
+  }
+
+  .rider-slot__stage {
+    height: var(--size-battle-stage-phone);
+  }
+
+  .rider-slot__reveal {
+    top: var(--space-xs);
+    padding: var(--space-sm);
+  }
+
+  .battle__vote {
+    font-size: var(--text-sm);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .arena__vs {
+    transform: none;
+  }
+
+  .rider-slot__reveal {
+    transform: translateX(-50%);
+  }
+
+  .rider-slot--left.is-defeated .rider__img,
+  .rider-slot--right.is-defeated .rider__img,
+  .rider-slot--left.is-entering .rider__img,
+  .rider-slot--right.is-entering .rider__img {
+    animation: none;
   }
 }

@@ -1,14 +1,21 @@
-/* P1 HTTP server: static whitelist, health, and read-only /api/meta.
-   No voting, session or share endpoints are invented before P2/P3. */
+/* Peliarena HTTP server. P2 adds device-cookie sessions, transactional votes,
+   anonymous artwork URLs and a read-only cumulative leaderboard. Static files
+   remain a closed whitelist; the database and catalog are never served. */
 
 import http from "node:http";
 import path from "node:path";
 import { readFile, realpath, stat } from "node:fs/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { buildMeta, loadCatalog } from "./catalog.mjs";
+import { openStore } from "./store.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const MAX_URL_LENGTH = 2048;
+const MAX_JSON_BYTES = 16 * 1024;
+const COOKIE_NAME = "peliarena_device";
+const COOKIE_MAX_AGE = 60 * 60 * 24 * 365;
+const POST_RATE_LIMIT = 120;
+const POST_RATE_WINDOW = 60 * 1000;
 
 const MIME = new Map([
   [".html", "text/html; charset=utf-8"],
@@ -41,10 +48,8 @@ const CSP = [
   "worker-src 'none'"
 ].join("; ");
 
-/* SVG artwork carries its own inline <style> so its wheels and legs animate.
-   The page CSP above must stay strict; only a standalone SVG response gets
-   inline-style permission, while scripts, external CSS and subresources stay
-   blocked. Catalog validation already rejects those constructs in the file. */
+/* Standalone SVG artwork carries its own animation CSS, so only that response
+   gets inline-style permission. Scripts and external subresources stay off. */
 const SVG_CSP = [
   "default-src 'none'",
   "base-uri 'none'",
@@ -58,6 +63,15 @@ const SVG_CSP = [
   "connect-src 'none'",
   "worker-src 'none'"
 ].join("; ");
+
+class HttpError extends Error {
+  constructor(status, code, message = code) {
+    super(message);
+    this.name = "HttpError";
+    this.status = status;
+    this.code = code;
+  }
+}
 
 function setSecurityHeaders(res) {
   res.setHeader("Content-Security-Policy", CSP);
@@ -101,7 +115,7 @@ function isSafeRelative(relative) {
   );
 }
 
-async function serveFile(res, absolute, { headOnly = false } = {}) {
+async function serveFile(res, absolute, { headOnly = false, cache = "no-cache" } = {}) {
   let info;
   try {
     info = await stat(absolute);
@@ -130,7 +144,7 @@ async function serveFile(res, absolute, { headOnly = false } = {}) {
   res.setHeader("Content-Type", type);
   if (extension === ".svg") res.setHeader("Content-Security-Policy", SVG_CSP);
   res.setHeader("Content-Length", body.length);
-  res.setHeader("Cache-Control", "no-cache");
+  res.setHeader("Cache-Control", cache);
   if (headOnly) {
     res.end();
     return;
@@ -171,14 +185,338 @@ async function serveStatic(req, res, pathname, { headOnly = false } = {}) {
   await serveFile(res, real, { headOnly });
 }
 
+function readCookie(req, name) {
+  const header = req.headers.cookie;
+  if (typeof header !== "string") return null;
+  for (const part of header.split(";")) {
+    const index = part.indexOf("=");
+    if (index < 0) continue;
+    const key = part.slice(0, index).trim();
+    if (key !== name) continue;
+    try {
+      return decodeURIComponent(part.slice(index + 1).trim());
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
+function setDeviceCookie(res, deviceId) {
+  res.setHeader(
+    "Set-Cookie",
+    `${COOKIE_NAME}=${encodeURIComponent(deviceId)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${COOKIE_MAX_AGE}`
+  );
+}
+
+function sameOrigin(req) {
+  const fetchSite = req.headers["sec-fetch-site"];
+  if (typeof fetchSite === "string" && fetchSite !== "same-origin" && fetchSite !== "none") {
+    return false;
+  }
+  const origin = req.headers.origin;
+  if (typeof origin !== "string") return true;
+  try {
+    const parsed = new URL(origin);
+    return parsed.host === req.headers.host;
+  } catch {
+    return false;
+  }
+}
+
+function readJson(req) {
+  return new Promise((resolve, reject) => {
+    const contentType = req.headers["content-type"] ?? "";
+    if (!/^application\/json\b/i.test(contentType)) {
+      reject(new HttpError(415, "unsupported_media_type"));
+      req.resume();
+      return;
+    }
+    const chunks = [];
+    let size = 0;
+    let settled = false;
+    const fail = (error) => {
+      if (settled) return;
+      settled = true;
+      reject(error);
+      req.resume();
+    };
+    req.on("data", (chunk) => {
+      if (settled) return;
+      size += chunk.length;
+      if (size > MAX_JSON_BYTES) {
+        fail(new HttpError(413, "payload_too_large"));
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on("end", () => {
+      if (settled) return;
+      settled = true;
+      if (chunks.length === 0) {
+        reject(new HttpError(400, "invalid_json"));
+        return;
+      }
+      try {
+        const value = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+        if (!value || typeof value !== "object" || Array.isArray(value)) {
+          reject(new HttpError(400, "invalid_json"));
+          return;
+        }
+        resolve(value);
+      } catch {
+        reject(new HttpError(400, "invalid_json"));
+      }
+    });
+    req.on("error", (error) => fail(error));
+  });
+}
+
+function allowPost(context, req) {
+  if (!sameOrigin(req)) throw new HttpError(403, "cross_origin_forbidden");
+  const key = req.socket.remoteAddress ?? "unknown";
+  const now = Date.now();
+  let bucket = context.rate.get(key);
+  if (!bucket || now - bucket.startedAt >= POST_RATE_WINDOW) {
+    bucket = { startedAt: now, count: 0 };
+    context.rate.set(key, bucket);
+  }
+  bucket.count += 1;
+  if (bucket.count > POST_RATE_LIMIT) throw new HttpError(429, "rate_limited");
+}
+
+function entryById(context, id) {
+  return context.entriesById.get(id) ?? null;
+}
+
+function artUrl(token) {
+  return `/api/art/${encodeURIComponent(token)}`;
+}
+
+function publicEntry(entry) {
+  return {
+    name: entry.name,
+    kind: entry.kind,
+    provider: entry.provider,
+    harness: entry.harness,
+    harnessVersion: entry.harnessVersion,
+    generatedAt: entry.generatedAt,
+    durationMs: entry.durationMs
+  };
+}
+
+function sessionDto(snapshot, context) {
+  if (!snapshot) return null;
+  const dto = {
+    id: snapshot.id,
+    versionId: snapshot.versionId,
+    status: snapshot.status,
+    progress: {
+      votes: snapshot.votes,
+      total: snapshot.total,
+      round: snapshot.round,
+      remaining: snapshot.remaining
+    },
+    pair: null,
+    champion: null
+  };
+
+  if (snapshot.pair) {
+    dto.pair = {
+      matchId: snapshot.pair.matchId,
+      round: snapshot.pair.round,
+      left: { side: 0, token: snapshot.pair.leftToken, artUrl: artUrl(snapshot.pair.leftToken) },
+      right: { side: 1, token: snapshot.pair.rightToken, artUrl: artUrl(snapshot.pair.rightToken) }
+    };
+  }
+
+  if (snapshot.status === "complete" && snapshot.championEntryId) {
+    const champion = entryById(context, snapshot.championEntryId);
+    if (champion) {
+      dto.champion = {
+        ...publicEntry(champion),
+        artUrl: snapshot.championToken ? artUrl(snapshot.championToken) : null
+      };
+    }
+  }
+  return dto;
+}
+
+function getVersion(context, requested) {
+  if (typeof requested !== "string" || requested.trim() === "") {
+    return context.catalog.versions[0] ?? null;
+  }
+  return context.catalog.versions.find((version) => version.id === requested) ?? null;
+}
+
+function deviceFrom(req, context) {
+  const cookie = readCookie(req, COOKIE_NAME);
+  if (cookie && context.store.hasDevice(cookie)) return cookie;
+  return null;
+}
+
+function ensureDevice(req, res, context) {
+  const cookie = readCookie(req, COOKIE_NAME);
+  const device = context.store.ensureDevice(cookie);
+  if (device.created) setDeviceCookie(res, device.id);
+  return device.id;
+}
+
+async function handleApi(req, res, pathname, url, context) {
+  const method = req.method ?? "GET";
+  const readOnly = method === "GET" || method === "HEAD";
+  const headOnly = method === "HEAD";
+
+  if (pathname === "/api/meta") {
+    if (!readOnly) throw new HttpError(405, "method_not_allowed");
+    json(res, 200, context.meta, { headOnly });
+    return;
+  }
+
+  if (pathname === "/api/session/current") {
+    if (!readOnly) throw new HttpError(405, "method_not_allowed");
+    const deviceId = deviceFrom(req, context);
+    const snapshot = deviceId ? context.store.getActiveSnapshot(deviceId) : null;
+    json(res, 200, { session: sessionDto(snapshot, context) }, { headOnly });
+    return;
+  }
+
+  if (pathname === "/api/session") {
+    if (method !== "POST") throw new HttpError(405, "method_not_allowed");
+    allowPost(context, req);
+    const body = await readJson(req);
+    if (typeof body.versionId !== "string" || body.versionId.trim() === "") {
+      throw new HttpError(400, "invalid_version");
+    }
+    const version = getVersion(context, body.versionId);
+    if (!version) throw new HttpError(400, "invalid_version");
+    const entries = context.catalog.entries.filter((entry) => entry.versionId === version.id);
+    if (entries.length < 2) throw new HttpError(400, "insufficient_entries");
+
+    const deviceId = ensureDevice(req, res, context);
+    const active = context.store.getActiveSnapshot(deviceId);
+    if (active && active.versionId === version.id) {
+      json(res, 200, { session: sessionDto(active, context), resumed: true });
+      return;
+    }
+    const snapshot = context.store.createSession({
+      deviceId,
+      versionId: version.id,
+      entries
+    });
+    json(res, 200, { session: sessionDto(snapshot, context), resumed: false });
+    return;
+  }
+
+  const sessionMatch = pathname.match(/^\/api\/sessions\/([A-Za-z0-9_-]+)$/);
+  if (sessionMatch) {
+    if (!readOnly) throw new HttpError(405, "method_not_allowed");
+    const deviceId = deviceFrom(req, context);
+    if (!deviceId) throw new HttpError(404, "session_not_found");
+    const snapshot = context.store.getSessionSnapshot(sessionMatch[1], { deviceId });
+    if (!snapshot) throw new HttpError(404, "session_not_found");
+    json(res, 200, { session: sessionDto(snapshot, context) }, { headOnly });
+    return;
+  }
+
+  const voteMatch = pathname.match(/^\/api\/sessions\/([A-Za-z0-9_-]+)\/vote$/);
+  if (voteMatch) {
+    if (method !== "POST") throw new HttpError(405, "method_not_allowed");
+    allowPost(context, req);
+    const deviceId = deviceFrom(req, context);
+    if (!deviceId) throw new HttpError(404, "session_not_found");
+    const body = await readJson(req);
+    if (typeof body.matchId !== "string" || body.matchId.trim() === "") {
+      throw new HttpError(400, "invalid_match");
+    }
+    if (body.winnerSide !== 0 && body.winnerSide !== 1) {
+      throw new HttpError(400, "invalid_winner_side");
+    }
+    const result = context.store.vote({
+      sessionId: voteMatch[1],
+      deviceId,
+      matchId: body.matchId,
+      winnerSide: body.winnerSide
+    });
+    const session = sessionDto(result.snapshot, context);
+    if (result.kind === "duplicate") {
+      json(res, 200, { ok: true, duplicate: true, session });
+      return;
+    }
+    const loser = entryById(context, result.loserEntryId);
+    json(res, 200, {
+      ok: true,
+      duplicate: false,
+      session,
+      loser: loser
+        ? { ...publicEntry(loser), side: result.winnerSide === 0 ? 1 : 0 }
+        : null
+    });
+    return;
+  }
+
+  const artMatch = pathname.match(/^\/api\/art\/([A-Za-z0-9_-]+)$/);
+  if (artMatch) {
+    if (!readOnly) throw new HttpError(405, "method_not_allowed");
+    const token = context.store.artToken(artMatch[1]);
+    if (!token) throw new HttpError(404, "art_not_found");
+    const entry = entryById(context, token.entry_id);
+    if (!entry) throw new HttpError(404, "art_not_found");
+    await serveFile(res, path.join(ROOT, entry.svgFile), {
+      headOnly,
+      cache: "public, max-age=31536000, immutable"
+    });
+    return;
+  }
+
+  if (pathname === "/api/leaderboard") {
+    if (!readOnly) throw new HttpError(405, "method_not_allowed");
+    const version = getVersion(context, url.searchParams.get("version"));
+    if (!version) throw new HttpError(400, "invalid_version");
+    const rows = context.store.leaderboardRows(version.id);
+    const byId = new Map(rows.map((row) => [row.entryId, row]));
+    const entries = context.catalog.entries
+      .filter((entry) => entry.versionId === version.id)
+      .map((entry) => {
+        const row = byId.get(entry.id);
+        return {
+          entryId: entry.id,
+          name: entry.name,
+          score: row?.score ?? 0,
+          wins: row?.wins ?? 0,
+          losses: row?.losses ?? 0,
+          matches: row?.matches ?? 0
+        };
+      })
+      .sort(
+        (left, right) =>
+          right.score - left.score ||
+          right.wins - left.wins ||
+          left.entryId.localeCompare(right.entryId)
+      )
+      .map(({ entryId: _entryId, ...entry }, index) => ({ ...entry, rank: index + 1 }));
+    const updatedAt = rows.reduce((latest, row) => (row.updatedAt > latest ? row.updatedAt : latest), null);
+    json(
+      res,
+      200,
+      {
+        mode: context.catalog.mode,
+        versionId: version.id,
+        updatedAt,
+        entries
+      },
+      { headOnly }
+    );
+    return;
+  }
+
+  throw new HttpError(404, "not_found");
+}
+
 async function handle(req, res, context) {
   setSecurityHeaders(res);
   const method = req.method ?? "GET";
-  if (method !== "GET" && method !== "HEAD") {
-    res.setHeader("Allow", "GET, HEAD");
-    json(res, 405, { error: "method_not_allowed" });
-    return;
-  }
+  const readOnly = method === "GET" || method === "HEAD";
   const headOnly = method === "HEAD";
   const rawUrl = req.url ?? "/";
   if (rawUrl.length > MAX_URL_LENGTH) {
@@ -205,6 +543,11 @@ async function handle(req, res, context) {
   }
 
   if (pathname === "/health") {
+    if (!readOnly) {
+      res.setHeader("Allow", "GET, HEAD");
+      json(res, 405, { error: "method_not_allowed" }, { headOnly: false });
+      return;
+    }
     json(
       res,
       200,
@@ -218,13 +561,14 @@ async function handle(req, res, context) {
     return;
   }
 
-  if (pathname === "/api/meta") {
-    json(res, 200, context.meta, { headOnly });
+  if (pathname.startsWith("/api/")) {
+    await handleApi(req, res, pathname, url, context);
     return;
   }
 
-  if (pathname.startsWith("/api/")) {
-    json(res, 404, { error: "not_found" }, { headOnly });
+  if (!readOnly) {
+    res.setHeader("Allow", "GET, HEAD");
+    json(res, 405, { error: "method_not_allowed" });
     return;
   }
 
@@ -236,20 +580,39 @@ async function handle(req, res, context) {
   await serveStatic(req, res, pathname, { headOnly });
 }
 
-export async function createPeliarenaServer({ root = ROOT, catalog = null } = {}) {
+export async function createPeliarenaServer({ root = ROOT, catalog = null, store = null } = {}) {
   const loaded = catalog ?? (await loadCatalog(root));
+  const ownsStore = !store;
+  const sessionStore =
+    store ??
+    openStore({
+      file: path.join(root, ".data", "peliarena.sqlite")
+    });
   const meta = buildMeta(loaded);
-  const context = Object.freeze({ catalog: loaded, meta });
+  const context = Object.freeze({
+    catalog: loaded,
+    store: sessionStore,
+    meta,
+    entriesById: new Map(loaded.entries.map((entry) => [entry.id, entry])),
+    rate: new Map()
+  });
+
   const server = http.createServer((req, res) => {
     handle(req, res, context).catch((error) => {
-      console.error("peliarena request failed:", error);
       if (res.headersSent) {
         res.destroy();
         return;
       }
-      json(res, 500, { error: "internal_error" }, { headOnly: req.method === "HEAD" });
+      const status = Number.isInteger(error?.status) ? error.status : 500;
+      const code = typeof error?.code === "string" ? error.code : "internal_error";
+      if (status >= 500) console.error("peliarena request failed:", error);
+      json(res, status, { error: code });
     });
   });
+
+  if (ownsStore) {
+    server.once("close", () => sessionStore.close());
+  }
   return server;
 }
 
@@ -266,8 +629,8 @@ async function main() {
   });
   const address = server.address();
   const actualPort = typeof address === "object" && address ? address.port : port;
-  console.log(`Peliarena P1 listening on http://${host}:${actualPort}`);
-  console.log("Demo mode: read-only meta + home/rules/loading; no voting API in this phase.");
+  console.log(`Peliarena P2 listening on http://${host}:${actualPort}`);
+  console.log("Demo mode: SQLite sessions, anonymous votes, read-only leaderboard.");
 
   let closing = false;
   const shutdown = (signal) => {

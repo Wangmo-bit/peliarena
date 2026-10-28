@@ -41,12 +41,16 @@ const CONSUMER_FILES = new Set([
   "web/styles/pages.css"
 ]);
 
-const JS_FILES = Object.freeze([
+export const JS_FILES = Object.freeze([
   "web/app.mjs",
+  "web/api.mjs",
+  "web/game.mjs",
   "web/i18n.mjs",
   "web/ui.mjs",
   "server/http.mjs",
   "server/catalog.mjs",
+  "server/game.mjs",
+  "server/store.mjs",
   "scripts/check.mjs"
 ]);
 

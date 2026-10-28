@@ -241,6 +241,20 @@ test("the committed catalogue's SVG files are self-contained animated demos", as
     assert.match(text, /data-peli-(?:wheel|spokes)=/);
     assert.match(text, /data-peli-leg=/);
     assert.match(text, /prefers-reduced-motion\s*:\s*reduce/i);
+    assert.match(text, /<animate\b[^>]*\battributeName="d"[^>]*\brepeatCount="indefinite"/i);
+    assert.match(text, /data-peli-static-leg="true"/);
+    assert.doesNotMatch(text, /@keyframes\s+peliLeg/i, "legs must not rely on CSS d interpolation");
+    assert.doesNotMatch(text, /animation\s*:\s*peliLeg/i, "legs must not use CSS d animation");
+    assert.match(
+      text,
+      /\[data-peli-leg\]\{display:\s*none\}/,
+      "reduce must hide the SMIL leg"
+    );
+    assert.match(
+      text,
+      /\[data-peli-static-leg\]\{display:\s*inline\}/,
+      "reduce must show the static replacement leg"
+    );
   }
 });
 

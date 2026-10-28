@@ -111,6 +111,8 @@
   --motion-duration-dot: 1500ms;
   --motion-duration-quip: 2400ms;
   --motion-duration-toast: 2800ms;
+  --motion-duration-defeat: 1500ms;
+  --motion-duration-entry: 400ms;
   --motion-easing-enter: cubic-bezier(0.2, 0.7, 0.2, 1);
   --motion-easing-exit: cubic-bezier(0.4, 0, 1, 1);
   --motion-easing-bounce: cubic-bezier(0.2, 0.8, 0.3, 1.12);
@@ -146,6 +148,10 @@
   --size-rule-icon: 2rem;
   --size-rule-number-phone: 1.75rem;
   --size-rule-icon-phone: 1.75rem;
+  --size-progress-height: 1.125rem;
+  --size-battle-stage: 26rem;
+  --size-battle-stage-phone: 14rem;
+  --size-reveal-width: 14rem;
   --size-header-height: 6rem;
   --size-header-height-phone: 3.5rem;
   --size-content-max: 80rem;

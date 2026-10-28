@@ -1,8 +1,10 @@
-/* Peliarena P1 app: read-only demo metadata, home, start rules and a real
-   preparation screen. The battle itself arrives in P2; every unfinished exit
-   is routed to an explicit in-development page, never to a fake result. */
+/* Peliarena P2 app: home, rules, loading, the persistent blind battle and a
+   deliberately small result placeholder. P3 owns the full result/share UI;
+   unfinished routes stay explicit placeholders rather than fake data. */
 
 import { initI18n, onLangChange, t, getLang } from "./i18n.mjs";
+import { createSession, getCurrentSession, getSession } from "./api.mjs";
+import { BattleController } from "./game.mjs";
 import {
   $,
   $$,
@@ -31,15 +33,20 @@ const state = {
   route: null,
   routeInitialized: false,
   placeholderKey: "battle",
+  resultSession: null,
   loading: null,
   loadingError: null,
-  loadingSeq: 0
+  loadingSeq: 0,
+  battleSeq: 0,
+  resultSeq: 0
 };
 
 const app = $("#app");
 const homeView = $("#view-home");
 const loadingView = $("#view-loading");
+const battleView = $("#view-battle");
 const placeholderView = $("#view-placeholder");
+let battle = null;
 const rulesDialog = $("#rules-dialog");
 const contactDialog = $("#contact-dialog");
 const startButton = $("#start-button");
@@ -261,6 +268,14 @@ function updateDocumentTitle() {
     document.title = t("meta.title");
     return;
   }
+  if (route.name === "battle") {
+    document.title = t("battle.documentTitle");
+    return;
+  }
+  if (route.name === "result") {
+    document.title = t("result.documentTitle");
+    return;
+  }
   document.title = `${t(`placeholder.${route.key}.title`)} · Peliarena`;
 }
 
@@ -277,16 +292,26 @@ function navigate(hash, { replace = false } = {}) {
   location.hash = hash;
 }
 
+function parseSessionRoute(path, prefix) {
+  if (path === prefix) return { name: prefix.slice(1), sessionId: null };
+  if (!path.startsWith(`${prefix}/`)) return null;
+  const sessionId = path.slice(prefix.length + 1);
+  if (!/^[A-Za-z0-9_-]{8,160}$/.test(sessionId)) return null;
+  return { name: prefix.slice(1), sessionId };
+}
+
 function parseRoute() {
   const raw = location.hash.replace(/^#/, "") || "/";
   const path = raw.length > 1 ? raw.replace(/\/+$/, "") : raw;
   if (path === "/" || path === "") return { name: "home" };
   if (path === "/loading") return { name: "loading" };
-  if (path === "/battle") return { name: "placeholder", key: "battle" };
+  const battleRoute = parseSessionRoute(path, "/battle");
+  if (battleRoute) return battleRoute;
+  const resultRoute = parseSessionRoute(path, "/result");
+  if (resultRoute) return resultRoute;
   if (path === "/leaderboard") return { name: "placeholder", key: "leaderboard" };
   if (path === "/prompt") return { name: "placeholder", key: "prompt" };
   if (path.startsWith("/share/")) return { name: "placeholder", key: "share" };
-  if (path.startsWith("/result/")) return { name: "placeholder", key: "result" };
   return { name: "placeholder", key: "notfound" };
 }
 
@@ -304,6 +329,74 @@ function renderPlaceholder(key) {
   }
   if (title) title.textContent = t(`placeholder.${safeKey}.title`);
   if (body) body.textContent = t(`placeholder.${safeKey}.body`);
+}
+
+function renderResult(session) {
+  state.resultSession = session;
+  const badge = $("#placeholder-eyebrow");
+  const title = $("#placeholder-title");
+  const body = $("#placeholder-body");
+  if (badge) badge.textContent = t("result.badge");
+  if (title) title.textContent = t("result.title");
+  if (body) {
+    const name = session?.champion?.name;
+    body.textContent = name ? t("result.body", { name }) : t("result.unavailable");
+  }
+}
+
+async function openResult(sessionId) {
+  if (!sessionId) {
+    renderPlaceholder("result");
+    return;
+  }
+  const sequence = ++state.resultSeq;
+  try {
+    const session = await getSession(sessionId);
+    if (sequence !== state.resultSeq) return;
+    if (session?.status === "active") {
+      navigate(`#/battle/${session.id}`, { replace: true });
+      return;
+    }
+    if (session?.status === "complete") {
+      renderResult(session);
+      return;
+    }
+    renderPlaceholder("result");
+  } catch {
+    if (sequence !== state.resultSeq) return;
+    renderPlaceholder("result");
+    showToast(t("result.unavailable"));
+  }
+}
+
+function handleBattleError(error, phase = "load") {
+  showToast(error?.status === 404 ? t("battle.noSession") : t("battle.error"));
+  if (phase === "load" && state.route?.name === "battle") {
+    navigate("#/", { replace: true });
+  }
+}
+
+async function openBattle(sessionId) {
+  if (!battle) return;
+  if (sessionId) {
+    await battle.load(sessionId);
+    return;
+  }
+  const sequence = ++state.battleSeq;
+  try {
+    const current = await getCurrentSession();
+    if (sequence !== state.battleSeq) return;
+    if (!current) {
+      showToast(t("battle.noSession"));
+      navigate("#/", { replace: true });
+      return;
+    }
+    navigate(`#/battle/${current.id}`, { replace: true });
+  } catch {
+    if (sequence !== state.battleSeq) return;
+    showToast(t("battle.noSession"));
+    navigate("#/", { replace: true });
+  }
 }
 
 function stopLoading(run, { abort = false } = {}) {
@@ -359,15 +452,13 @@ async function prepareRound(run) {
     }
     await waitForFonts();
     if (!run.active || state.route?.name !== "loading") return;
-    // P1 only prepares read-only metadata and the display face. P2 will add
-    // POST /api/session and preload the round's two tokenised artwork URLs here;
-    // no artificial delay is inserted while waiting.
-    await new Promise((resolve) => {
-      requestAnimationFrame(() => requestAnimationFrame(resolve));
-    });
+    const version = meta.versions[0];
+    if (!version) throw new MetaError("invalid", "no prompt version is available");
+    const session = await createSession(version.id);
     if (!run.active || state.route?.name !== "loading") return;
+    if (!session) throw new Error("session was not created");
     stopLoading(run);
-    navigate("#/battle", { replace: true });
+    navigate(`#/battle/${session.id}`, { replace: true });
   } catch (error) {
     if (!run.active || (error && error.name === "AbortError")) return;
     stopLoading(run);
@@ -399,8 +490,10 @@ function route() {
   const next = parseRoute();
   const previous = state.route;
   if (previous?.name === "loading" && next.name !== "loading") abortLoading();
+  if (previous?.name === "battle" && next.name !== "battle") battle?.stop();
+  if (previous?.name === "result" && next.name !== "result") state.resultSession = null;
   state.route = next;
-  for (const view of [homeView, loadingView, placeholderView]) {
+  for (const view of [homeView, loadingView, battleView, placeholderView]) {
     if (view) view.hidden = true;
   }
   if (app) app.dataset.view = next.name;
@@ -409,6 +502,13 @@ function route() {
   } else if (next.name === "loading") {
     if (loadingView) loadingView.hidden = false;
     startLoading();
+  } else if (next.name === "battle") {
+    if (battleView) battleView.hidden = false;
+    void openBattle(next.sessionId);
+  } else if (next.name === "result") {
+    if (placeholderView) placeholderView.hidden = false;
+    renderPlaceholder("result");
+    void openResult(next.sessionId);
   } else {
     if (placeholderView) placeholderView.hidden = false;
     renderPlaceholder(next.key);
@@ -475,6 +575,9 @@ function bindEvents() {
     } else if (action === "retry-loading") {
       event.preventDefault();
       startLoading();
+    } else if (action === "exit-battle") {
+      event.preventDefault();
+      navigate("#/");
     }
   });
 
@@ -491,6 +594,11 @@ function bindEvents() {
     renderMetaDependent();
     renderContact();
     if (state.route?.name === "placeholder") renderPlaceholder(state.placeholderKey);
+    if (state.route?.name === "battle") battle?.refreshCopy();
+    if (state.route?.name === "result") {
+      if (state.resultSession) renderResult(state.resultSession);
+      else renderPlaceholder("result");
+    }
     if (state.route?.name === "loading" && state.loading) setQuip(state.loading);
     if (state.loadingError) {
       if (loadingQuip) loadingQuip.textContent = t("loading.failedTitle");
@@ -501,6 +609,15 @@ function bindEvents() {
 }
 
 function init() {
+  battle = new BattleController({
+    t,
+    onComplete: (session) => {
+      if (state.route?.name === "battle") {
+        navigate(`#/result/${session.id}`, { replace: true });
+      }
+    },
+    onError: handleBattleError
+  });
   wireDialogs();
   initI18n();
   bindEvents();

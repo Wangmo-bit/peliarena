@@ -3,14 +3,14 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Peliarena hand-drawn pelican battle. P1: static base, home, rules, preparation and read-only demo metadata.",
+  "description": "Peliarena hand-drawn pelican battle. P2: persistent anonymous blind battle with demo samples.",
   "engines": {
     "node": ">=24.0.0"
   },
   "scripts": {
     "start": "node server/http.mjs",
     "check": "node scripts/check.mjs",
-    "test": "node --test test/catalog.test.mjs test/css.test.mjs tests/game.test.cjs"
+    "test": "node --test test/catalog.test.mjs test/css.test.mjs test/game.test.mjs test/store.test.mjs test/api.test.mjs tests/game.test.cjs"
   },
   "dependencies": {
     "qrcode-generator": "2.0.4"

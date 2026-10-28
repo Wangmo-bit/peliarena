@@ -123,6 +123,69 @@
         <p class="sr-only" role="status" data-i18n="loading.status">正在读取演示数据并准备本轮。</p>
       </section>
 
+      <section class="view battle" id="view-battle" aria-labelledby="battle-title" hidden>
+        <h1 class="sr-only" id="battle-title" data-i18n="battle.screenTitle">对战</h1>
+        <div class="battle__top">
+          <p class="battle__count">
+            <span data-i18n="battle.selected">已选</span>
+            <strong id="battle-votes">0</strong>
+            <span aria-hidden="true">/</span>
+            <strong id="battle-total">—</strong>
+            <span data-i18n="battle.times">次</span>
+          </p>
+          <progress class="battle__progress" id="battle-progress" max="1" value="0" aria-label="已选次数">0</progress>
+          <p class="battle__instruction" data-i18n="battle.instruction">选出你觉得画得更好的鹈鹕</p>
+        </div>
+
+        <div class="arena" id="battle-arena">
+          <img class="arena__scene" src="/web/assets/hand/scene.svg" width="1200" height="600" alt="" aria-hidden="true">
+          <div class="rider-slot rider-slot--left" data-side="0">
+            <div class="rider-slot__stage">
+              <div class="rider-slot__art" data-art></div>
+              <div class="rider-slot__reveal" data-reveal role="status" aria-live="polite" hidden>
+                <p class="rider-slot__reveal-kicker" data-i18n="battle.revealKicker">下车！</p>
+                <p class="rider-slot__reveal-name">
+                  <span data-i18n="battle.loserLabel">本场败者：</span><strong data-reveal-name></strong>
+                </p>
+                <p class="rider-slot__reveal-joke" data-i18n="battle.revealJoke">这届改游泳。</p>
+              </div>
+            </div>
+            <button class="btn btn--primary battle__vote" type="button" data-vote="0" data-i18n-aria="battle.selectLeft">
+              <svg class="icon" aria-hidden="true"><use href="/web/assets/hand/icons.svg#icon-hand"></use></svg>
+              <span data-i18n="battle.select">选这只</span>
+            </button>
+          </div>
+
+          <div class="arena__vs" aria-hidden="true"><span>V</span><span>S</span></div>
+
+          <div class="rider-slot rider-slot--right" data-side="1">
+            <div class="rider-slot__stage">
+              <div class="rider-slot__art" data-art></div>
+              <div class="rider-slot__reveal" data-reveal role="status" aria-live="polite" hidden>
+                <p class="rider-slot__reveal-kicker" data-i18n="battle.revealKicker">下车！</p>
+                <p class="rider-slot__reveal-name">
+                  <span data-i18n="battle.loserLabel">本场败者：</span><strong data-reveal-name></strong>
+                </p>
+                <p class="rider-slot__reveal-joke" data-i18n="battle.revealJoke">这届改游泳。</p>
+              </div>
+            </div>
+            <button class="btn btn--primary battle__vote" type="button" data-vote="1" data-i18n-aria="battle.selectRight">
+              <svg class="icon" aria-hidden="true"><use href="/web/assets/hand/icons.svg#icon-hand"></use></svg>
+              <span data-i18n="battle.select">选这只</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="battle__footer">
+          <p class="battle__hint" data-i18n="battle.keep">赢家原位留下，新选手自动补位。</p>
+          <p class="battle__status" id="battle-status" role="status" aria-live="polite"></p>
+          <button class="link-quiet battle__exit" type="button" data-action="exit-battle">
+            <svg class="icon icon--sm" aria-hidden="true"><use href="/web/assets/hand/icons.svg#icon-arrow-left"></use></svg>
+            <span data-i18n="battle.exit">退出</span>
+          </button>
+        </div>
+      </section>
+
       <section class="view placeholder" id="view-placeholder" aria-labelledby="placeholder-title" hidden>
         <div class="placeholder__scene" aria-hidden="true">
           <img src="/web/assets/hand/scene.svg" width="1200" height="600" alt="">

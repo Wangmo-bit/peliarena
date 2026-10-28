@@ -9,6 +9,7 @@ import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import {
   CSS_FILES,
+  JS_FILES,
   ROOT,
   TOKEN_FAMILIES,
   auditCssText,
@@ -23,7 +24,7 @@ test("project gate passes on the committed P1 tree", async () => {
   const result = await auditProject();
   assert.deepEqual(result.errors, []);
   assert.equal(result.stats.cssFiles, 4);
-  assert.equal(result.stats.jsFiles, 6);
+  assert.equal(result.stats.jsFiles, JS_FILES.length);
   assert.equal(result.stats.entries, 8);
   assert.ok(result.stats.tokens > 50, "expected a populated token source");
   assert.ok(result.stats.htmlRefs >= 10, "expected real local HTML asset references");
