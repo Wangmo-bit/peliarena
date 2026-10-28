@@ -825,17 +825,29 @@ html[lang="en"] .title-lockup__en {
 }
 
 .battle__queue {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: var(--space-sm);
+  gap: var(--space-md);
+  width: 100%;
+  padding-block: var(--space-xs);
   color: var(--color-ink-faint);
   opacity: var(--opacity-muted);
 }
 
+.battle__queue::before {
+  content: "";
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  border-top: var(--border-hairline) dashed var(--color-line);
+}
+
 .queue__rider {
-  width: var(--size-rule-icon);
-  height: var(--size-rule-icon);
+  width: calc(var(--size-icon-lg) * 1.6);
+  height: calc(var(--size-icon-lg) * 1.6);
   fill: none;
   stroke: currentColor;
 }
