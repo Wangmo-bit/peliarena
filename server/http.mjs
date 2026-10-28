@@ -8,6 +8,7 @@ import { readFile, realpath, stat } from "node:fs/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { buildMeta, loadCatalog } from "./catalog.mjs";
 import { openStore } from "./store.mjs";
+import { buildShareSnapshot, newShareToken } from "./share.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const MAX_URL_LENGTH = 2048;
@@ -26,7 +27,8 @@ const MIME = new Map([
   [".webp", "image/webp"],
   [".png", "image/png"],
   [".woff2", "font/woff2"],
-  [".md", "text/markdown; charset=utf-8"]
+  [".md", "text/markdown; charset=utf-8"],
+  [".ogg", "audio/ogg"]
 ]);
 
 const STATIC_ROOTS = Object.freeze([
@@ -305,6 +307,109 @@ function publicEntry(entry) {
   };
 }
 
+function entryArtUrl(entryId) {
+  return `/api/entries/${encodeURIComponent(entryId)}/art`;
+}
+
+const SHANGHAI_OFFSET_MS = 8 * 60 * 60 * 1000;
+
+function shanghaiDayStart(timestamp) {
+  const shifted = new Date(timestamp + SHANGHAI_OFFSET_MS);
+  return (
+    Date.UTC(
+      shifted.getUTCFullYear(),
+      shifted.getUTCMonth(),
+      shifted.getUTCDate()
+    ) - SHANGHAI_OFFSET_MS
+  );
+}
+
+function shanghaiDayKey(timestamp) {
+  const shifted = new Date(timestamp + SHANGHAI_OFFSET_MS);
+  return shifted.toISOString().slice(0, 10);
+}
+
+function rankedEntries(context, versionId, { asOf = null } = {}) {
+  const rows = context.store.leaderboardRows(versionId, { asOf });
+  const byId = new Map(rows.map((row) => [row.entryId, row]));
+  const all = context.catalog.entries
+    .filter((entry) => entry.versionId === versionId)
+    .map((entry) => {
+      const row = byId.get(entry.id);
+      return {
+        entryId: entry.id,
+        entry,
+        wins: row?.wins ?? 0,
+        losses: row?.losses ?? 0,
+        matches: row?.matches ?? 0,
+        score: row?.score ?? 0,
+        updatedAt: row?.updatedAt ?? null
+      };
+    });
+  all.sort(
+    (left, right) =>
+      right.score - left.score ||
+      right.wins - left.wins ||
+      left.entryId.localeCompare(right.entryId)
+  );
+  return all.map((row, index) => ({ ...row, rank: index + 1 }));
+}
+
+function leaderboardView(context, version, nowMs) {
+  const current = rankedEntries(context, version.id);
+  const baseline = rankedEntries(context, version.id, {
+    asOf: shanghaiDayStart(nowMs)
+  });
+  const baselineById = new Map(baseline.map((row) => [row.entryId, row]));
+  return {
+    entries: current.map((row) => {
+      const prior = baselineById.get(row.entryId);
+      const movement =
+        !prior || prior.matches === 0 ? "new" : prior.rank - row.rank;
+      return {
+        entryId: row.entryId,
+        name: row.entry.name,
+        kind: row.entry.kind,
+        provider: row.entry.provider,
+        harness: row.entry.harness,
+        harnessVersion: row.entry.harnessVersion,
+        generatedAt: row.entry.generatedAt,
+        durationMs: row.entry.durationMs,
+        artUrl: entryArtUrl(row.entryId),
+        wins: row.wins,
+        losses: row.losses,
+        matches: row.matches,
+        score: row.score,
+        rank: row.rank,
+        movement,
+        baselineRank: prior?.rank ?? null
+      };
+    }),
+    baselineDate: shanghaiDayKey(shanghaiDayStart(nowMs)),
+    statsAt: new Date(nowMs).toISOString()
+  };
+}
+
+function resultFor(context, snapshot, nowMs) {
+  if (!snapshot || snapshot.status !== "complete" || !snapshot.championEntryId) return null;
+  const champion = entryById(context, snapshot.championEntryId);
+  if (!champion) return null;
+  const view = leaderboardView(context, { id: snapshot.versionId }, nowMs);
+  const row = view.entries.find((entry) => entry.entryId === champion.id);
+  return {
+    champion: {
+      ...publicEntry(champion),
+      artUrl: snapshot.championToken ? artUrl(snapshot.championToken) : null
+    },
+    roundWins: context.store.championWins(snapshot.id, champion.id),
+    totalVotes: snapshot.votes,
+    total: snapshot.total,
+    siteRank: row?.rank ?? null,
+    baselineDate: view.baselineDate,
+    statsAt: view.statsAt
+  };
+}
+
 function sessionDto(snapshot, context) {
   if (!snapshot) return null;
   const dto = {
@@ -337,6 +442,7 @@ function sessionDto(snapshot, context) {
         ...publicEntry(champion),
         artUrl: snapshot.championToken ? artUrl(snapshot.championToken) : null
       };
+      dto.result = resultFor(context, snapshot, context.store.now());
     }
   }
   return dto;
@@ -455,6 +561,118 @@ async function handleApi(req, res, pathname, url, context) {
     return;
   }
 
+  const entryArtMatch = pathname.match(/^\/api\/entries\/([A-Za-z0-9_-]+)\/art$/);
+  if (entryArtMatch) {
+    if (!readOnly) throw new HttpError(405, "method_not_allowed");
+    const entry = entryById(context, entryArtMatch[1]);
+    if (!entry) throw new HttpError(404, "entry_not_found");
+    await serveFile(res, path.join(ROOT, entry.svgFile), {
+      headOnly,
+      cache: "public, max-age=31536000, immutable"
+    });
+    return;
+  }
+
+  const entryMatch = pathname.match(/^\/api\/entries\/([A-Za-z0-9_-]+)$/);
+  if (entryMatch) {
+    if (!readOnly) throw new HttpError(405, "method_not_allowed");
+    const entry = entryById(context, entryMatch[1]);
+    if (!entry) throw new HttpError(404, "entry_not_found");
+    const version = getVersion(context, entry.versionId);
+    if (!version) throw new HttpError(404, "version_not_found");
+    const board = leaderboardView(context, version, context.store.now());
+    const ranking = board.entries.find((row) => row.entryId === entry.id);
+    json(
+      res,
+      200,
+      {
+        entry: {
+          id: entry.id,
+          versionId: entry.versionId,
+          ...publicEntry(entry),
+          artUrl: entryArtUrl(entry.id)
+        },
+        version: {
+          id: version.id,
+          prompt: version.prompt,
+          createdAt: version.createdAt
+        },
+        stats: ranking
+          ? {
+              wins: ranking.wins,
+              losses: ranking.losses,
+              matches: ranking.matches,
+              score: ranking.score,
+              rank: ranking.rank,
+              movement: ranking.movement,
+              baselineRank: ranking.baselineRank
+            }
+          : null,
+        statsAt: board.statsAt,
+        baselineDate: board.baselineDate
+      },
+      { headOnly }
+    );
+    return;
+  }
+
+  if (pathname === "/api/shares") {
+    if (method !== "POST") throw new HttpError(405, "method_not_allowed");
+    allowPost(context, req);
+    const deviceId = deviceFrom(req, context);
+    if (!deviceId) throw new HttpError(404, "session_not_found");
+    const body = await readJson(req);
+    if (typeof body.sessionId !== "string" || body.sessionId.trim() === "") {
+      throw new HttpError(400, "invalid_session");
+    }
+    const snapshot = context.store.getSessionSnapshot(body.sessionId, { deviceId });
+    if (!snapshot) throw new HttpError(404, "session_not_found");
+    if (snapshot.status !== "complete") {
+      throw new HttpError(409, "session_not_complete");
+    }
+    const champion = snapshot.championEntryId
+      ? entryById(context, snapshot.championEntryId)
+      : null;
+    if (!champion) throw new HttpError(500, "champion_missing");
+    const nowMs = context.store.now();
+    const result = resultFor(context, snapshot, nowMs);
+    if (!result || !result.siteRank) throw new HttpError(500, "result_missing");
+    const version = getVersion(context, snapshot.versionId);
+    if (!version) throw new HttpError(500, "version_missing");
+    const shareSnapshot = buildShareSnapshot({
+      session: snapshot,
+      champion: {
+        ...publicEntry(champion),
+        artUrl: snapshot.championToken
+          ? artUrl(snapshot.championToken)
+          : entryArtUrl(champion.id)
+      },
+      roundWins: result.roundWins,
+      siteRank: result.siteRank,
+      version,
+      mode: context.catalog.mode,
+      statsAt: result.statsAt
+    });
+    const token = newShareToken();
+    const stored = context.store.createShare({
+      token,
+      sessionId: snapshot.id,
+      versionId: version.id,
+      snapshot: shareSnapshot
+    });
+    json(res, 200, { token, share: stored.snapshot }, { headOnly });
+    return;
+  }
+
+  const shareMatch = pathname.match(/^\/api\/shares\/([A-Za-z0-9_-]+)$/);
+  if (shareMatch) {
+    if (!readOnly) throw new HttpError(405, "method_not_allowed");
+    const share = context.store.getShare(shareMatch[1]);
+    if (!share) throw new HttpError(404, "share_not_found");
+    json(res, 200, { token: share.token, createdAt: share.createdAt, share: share.snapshot }, { headOnly });
+    return;
+  }
+
   const artMatch = pathname.match(/^\/api\/art\/([A-Za-z0-9_-]+)$/);
   if (artMatch) {
     if (!readOnly) throw new HttpError(405, "method_not_allowed");
@@ -473,31 +691,18 @@ async function handleApi(req, res, pathname, url, context) {
     if (!readOnly) throw new HttpError(405, "method_not_allowed");
     const version = getVersion(context, url.searchParams.get("version"));
     if (!version) throw new HttpError(400, "invalid_version");
-    const rows = context.store.leaderboardRows(version.id);
-    const byId = new Map(rows.map((row) => [row.entryId, row]));
-    const entries = context.catalog.entries
-      .filter((entry) => entry.versionId === version.id)
-      .map((entry) => {
-        const row = byId.get(entry.id);
-        return {
-          entryId: entry.id,
-          name: entry.name,
-          score: row?.score ?? 0,
-          wins: row?.wins ?? 0,
-          losses: row?.losses ?? 0,
-          matches: row?.matches ?? 0
-        };
-      })
-      .sort(
-        (left, right) =>
-          right.score - left.score ||
-          right.wins - left.wins ||
-          left.entryId.localeCompare(right.entryId)
-      )
-      .map(({ entryId: _entryId, ...entry }, index) => ({ ...entry, rank: index + 1 }));
+    const nowMs = context.store.now();
+    const view = leaderboardView(context, version, nowMs);
     let updatedAt = null;
-    for (const row of rows) {
-      if (updatedAt === null || row.updatedAt > updatedAt) updatedAt = row.updatedAt;
+    for (const row of view.entries) {
+      if (row.matches > 0) {
+        const current = context.store.leaderboardRows(version.id).find(
+          (item) => item.entryId === row.entryId
+        );
+        if (current?.updatedAt && (updatedAt === null || current.updatedAt > updatedAt)) {
+          updatedAt = current.updatedAt;
+        }
+      }
     }
     json(
       res,
@@ -505,8 +710,10 @@ async function handleApi(req, res, pathname, url, context) {
       {
         mode: context.catalog.mode,
         versionId: version.id,
+        baselineDate: view.baselineDate,
+        statsAt: view.statsAt,
         updatedAt,
-        entries
+        entries: view.entries
       },
       { headOnly }
     );
@@ -580,6 +787,15 @@ async function handle(req, res, context) {
     return;
   }
 
+  if (pathname === "/web/vendor/qrcode.mjs") {
+    await serveFile(
+      res,
+      path.join(ROOT, "node_modules", "qrcode-generator", "dist", "qrcode.mjs"),
+      { headOnly, cache: "public, max-age=31536000, immutable" }
+    );
+    return;
+  }
+
   await serveStatic(req, res, pathname, { headOnly });
 }
 
@@ -589,7 +805,11 @@ export async function createPeliarenaServer({ root = ROOT, catalog = null, store
   const sessionStore =
     store ??
     openStore({
-      file: path.join(root, ".data", "peliarena.sqlite")
+      file: path.join(
+        root,
+        ".data",
+        loaded.mode === "live" ? "peliarena-live.sqlite" : "peliarena.sqlite"
+      )
     });
   const meta = buildMeta(loaded);
   const context = Object.freeze({
@@ -632,8 +852,8 @@ async function main() {
   });
   const address = server.address();
   const actualPort = typeof address === "object" && address ? address.port : port;
-  console.log(`Peliarena P2 listening on http://${host}:${actualPort}`);
-  console.log("Demo mode: SQLite sessions, anonymous votes, read-only leaderboard.");
+  console.log(`Peliarena P3 listening on http://${host}:${actualPort}`);
+  console.log("Demo mode: SQLite sessions, anonymous votes, results, leaderboards and shares.");
 
   let closing = false;
   const shutdown = (signal) => {

@@ -51,6 +51,9 @@ export const JS_FILES = Object.freeze([
   "server/catalog.mjs",
   "server/game.mjs",
   "server/store.mjs",
+  "server/share.mjs",
+  "web/share.mjs",
+  "web/audio.mjs",
   "scripts/check.mjs"
 ]);
 

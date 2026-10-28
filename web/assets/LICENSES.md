@@ -46,6 +46,22 @@ references, and are not extracted from a third-party icon set.
 
 ## Music
 
-No music file is shipped in P1. The planned CC0 Fupi track is a later-phase
-asset and must be recorded here with its source, author, licence, download date
-and hash before it is added.
+- Track: “Wacky Wobblings”
+- Author: Fupi
+- Licence: CC0
+- Source: https://opengameart.org/content/wacky-wobblings
+- Direct file: https://opengameart.org/sites/default/files/wackywobblings.ogg
+- Downloaded: 2026-10-28
+- File: `web/assets/audio/wacky-wobblings.ogg`
+- SHA-256: `e33833cfe5276e58deb60aa705846112e1c5ab11d0e2bf4a534082c5e9f476fc`
+- Runtime use: bundled local audio, default off, explicit click to start.
+
+
+## Dependencies
+
+- `qrcode-generator@2.0.4` — MIT, Kazuhiko Arase. Browser module served only
+  through the explicit `/web/vendor/qrcode.mjs` mapping.
+- `@fontsource/ma-shan-zheng@5.3.1` — source packaging for the OFL font noted
+  above.
+- Test-only: `jsqr@1.4.0` (Apache-2.0) and `pngjs@7.0.0` (MIT); neither is
+  served at runtime.

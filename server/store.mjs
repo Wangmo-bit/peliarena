@@ -114,6 +114,14 @@ function schema(db) {
       updated_at INTEGER NOT NULL,
       PRIMARY KEY (version_id, entry_id)
     );
+
+    CREATE TABLE IF NOT EXISTS shares (
+      token TEXT PRIMARY KEY,
+      session_id TEXT NOT NULL,
+      version_id TEXT NOT NULL,
+      snapshot_json TEXT NOT NULL,
+      created_at INTEGER NOT NULL
+    );
   `);
 }
 
@@ -470,20 +478,30 @@ export function openStore({ file, now = () => Date.now(), random = randomUnit } 
       }
     },
 
-    leaderboardRows(versionId) {
-      return db
-        .prepare(
-          "SELECT entry_id, wins, losses, matches, updated_at FROM scores WHERE version_id = ?"
-        )
-        .all(versionId)
-        .map((row) => ({
-          entryId: row.entry_id,
-          wins: row.wins,
-          losses: row.losses,
-          matches: row.matches,
-          score: row.wins - row.losses,
-          updatedAt: iso(row.updated_at)
-        }))
+    leaderboardRows(versionId, { asOf = null } = {}) {
+      const rows =
+        asOf === null
+          ? db
+              .prepare(
+                "SELECT entry_id, wins, losses, matches, updated_at FROM scores WHERE version_id = ?"
+              )
+              .all(versionId)
+              .map((row) => ({
+                entryId: row.entry_id,
+                wins: row.wins,
+                losses: row.losses,
+                matches: row.matches,
+                updatedAt: iso(row.updated_at)
+              }))
+          : this._votesAsOf(versionId, asOf).map((row) => ({
+              entryId: row.entryId,
+              wins: row.wins,
+              losses: row.losses,
+              matches: row.matches,
+              updatedAt: null
+            }));
+      return rows
+        .map((row) => ({ ...row, score: row.wins - row.losses }))
         .sort(
           (left, right) =>
             right.score - left.score ||
@@ -491,6 +509,74 @@ export function openStore({ file, now = () => Date.now(), random = randomUnit } 
             left.entryId.localeCompare(right.entryId)
         )
         .map((row, index) => ({ ...row, rank: index + 1 }));
+    },
+
+    _votesAsOf(versionId, beforeTimestamp) {
+      const votes = db
+        .prepare(
+          "SELECT v.winner_entry_id, v.loser_entry_id FROM votes v " +
+            "JOIN sessions s ON s.id = v.session_id " +
+            "WHERE s.version_id = ? AND v.created_at < ?"
+        )
+        .all(versionId, beforeTimestamp);
+      const byEntry = new Map();
+      const touch = (entryId) => {
+        if (!byEntry.has(entryId)) {
+          byEntry.set(entryId, { entryId, wins: 0, losses: 0, matches: 0 });
+        }
+        return byEntry.get(entryId);
+      };
+      for (const vote of votes) {
+        touch(vote.winner_entry_id).wins += 1;
+        touch(vote.winner_entry_id).matches += 1;
+        touch(vote.loser_entry_id).losses += 1;
+        touch(vote.loser_entry_id).matches += 1;
+      }
+      return [...byEntry.values()];
+    },
+
+    championWins(sessionId, entryId) {
+      if (typeof sessionId !== "string" || !DEVICE_RE.test(sessionId)) return 0;
+      if (typeof entryId !== "string" || entryId === "") return 0;
+      return Number(
+        db
+          .prepare(
+            "SELECT COUNT(*) AS count FROM votes WHERE session_id = ? AND winner_entry_id = ?"
+          )
+          .get(sessionId, entryId).count
+      );
+    },
+
+    createShare({ token, sessionId, versionId, snapshot }) {
+      if (typeof token !== "string" || token === "") throw new StoreError("invalid_share");
+      if (typeof sessionId !== "string" || !DEVICE_RE.test(sessionId)) {
+        throw new StoreError("invalid_share");
+      }
+      if (typeof versionId !== "string" || versionId === "") {
+        throw new StoreError("invalid_share");
+      }
+      db.prepare(
+        "INSERT INTO shares (token, session_id, version_id, snapshot_json, created_at) " +
+          "VALUES (?, ?, ?, ?, ?)"
+      ).run(token, sessionId, versionId, JSON.stringify(snapshot), now());
+      return this.getShare(token);
+    },
+
+    getShare(token) {
+      if (typeof token !== "string" || !DEVICE_RE.test(token)) return null;
+      const row = db
+        .prepare("SELECT token, snapshot_json, created_at FROM shares WHERE token = ?")
+        .get(token);
+      if (!row) return null;
+      try {
+        return {
+          token: row.token,
+          createdAt: iso(row.created_at),
+          snapshot: JSON.parse(row.snapshot_json)
+        };
+      } catch {
+        return null;
+      }
     },
 
     artToken(token) {

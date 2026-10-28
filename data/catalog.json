@@ -3,10 +3,23 @@
   "versions": [
     {
       "id": "v1",
-      "prompt": "请用 SVG 绘制一只正在骑自行车的鹈鹕：透明背景、自包含文件、不画自带场景，并通过 SVG 内的 CSS 动画表现双腿蹬踏和车轮转动。",
+      "prompt": "请生成一个自包含的 SVG 动画：一只鹈鹕正在骑自行车。背景透明，不绘制额外场景。鹈鹕与自行车完整可见，并包含车轮转动和踩踏动作。动画需在 SVG 内实现，可用原生 SVG 或 CSS 动画，并尊重 prefers-reduced-motion；不得引用外部图片或资源。",
       "createdAt": null
     }
   ],
+  "config": {
+    "contactEmail": null,
+    "banner": null,
+    "music": {
+      "status": "ready",
+      "src": "/web/assets/audio/wacky-wobblings.ogg",
+      "title": "Wacky Wobblings",
+      "artist": "Fupi",
+      "license": "CC0",
+      "source": "https://opengameart.org/content/wacky-wobblings",
+      "enabled": false
+    }
+  },
   "entries": [
     { "id": "demo-a", "versionId": "v1", "name": "Demo Sample A", "kind": "self-drawn-demo", "provider": null, "harness": null, "harnessVersion": null, "generatedAt": null, "durationMs": null, "svgFile": "data/svg/demo-a.svg" },
     { "id": "demo-b", "versionId": "v1", "name": "Demo Sample B", "kind": "self-drawn-demo", "provider": null, "harness": null, "harnessVersion": null, "generatedAt": null, "durationMs": null, "svgFile": "data/svg/demo-b.svg" },

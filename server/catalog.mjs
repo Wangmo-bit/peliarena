@@ -8,6 +8,11 @@ import path from "node:path";
 const ID_RE = /^[a-z0-9][a-z0-9-]{1,40}$/;
 const SVG_FILE_RE = /^data\/svg\/[a-z0-9][a-z0-9-]*\.svg$/;
 const MAX_SVG_BYTES = 200_000;
+const CATALOG_MODES = new Set(["demo", "live"]);
+const MODE_KINDS = Object.freeze({
+  demo: new Set(["self-drawn-demo"]),
+  live: new Set(["model-generated"])
+});
 
 export class CatalogError extends Error {
   constructor(message) {
@@ -111,7 +116,7 @@ function assertTransparentCanvas(text, box) {
   }
 }
 
-export function validateSvg(text, label = "SVG") {
+export function validateSvg(text, label = "SVG", { demo = false } = {}) {
   if (typeof text !== "string" || text.trim() === "") {
     throw new CatalogError(`${label} is empty`);
   }
@@ -122,25 +127,30 @@ export function validateSvg(text, label = "SVG") {
   const box = viewBoxOf(text);
   assertNoExternalReferences(text);
   assertTransparentCanvas(text, box);
-  if (!/@keyframes\b/i.test(text) || !/\banimation\s*:/i.test(text)) {
-    throw new CatalogError(`${label} must contain CSS animation`);
+  const hasCss = /@keyframes\b/i.test(text) && /\banimation\s*:/i.test(text);
+  const hasNative = /<animate\b/i.test(text);
+  if (!hasCss && !hasNative) {
+    throw new CatalogError(`${label} must contain CSS or native SVG animation`);
   }
   if (!/prefers-reduced-motion\s*:\s*reduce/i.test(text)) {
     throw new CatalogError(`${label} must respect prefers-reduced-motion`);
   }
-  if (!/(data-peli-spokes|data-peli-wheel)=/.test(text)) {
-    throw new CatalogError(`${label} must mark rotating wheel artwork`);
-  }
-  if (!/data-peli-leg=/.test(text)) {
-    throw new CatalogError(`${label} must mark animated legs`);
+  if (demo) {
+    if (!hasCss) throw new CatalogError(`${label} demo artwork must contain CSS animation`);
+    if (!/(data-peli-spokes|data-peli-wheel)=/.test(text)) {
+      throw new CatalogError(`${label} must mark rotating wheel artwork`);
+    }
+    if (!/data-peli-leg=/.test(text)) {
+      throw new CatalogError(`${label} must mark animated legs`);
+    }
   }
   return { viewBox: box, bytes: Buffer.byteLength(text, "utf8") };
 }
 
 export function validateCatalogShape(data) {
   if (!isPlainObject(data)) throw new CatalogError("catalog must be an object");
-  if (data.mode !== "demo") {
-    throw new CatalogError("P1 only accepts mode=demo catalogs");
+  if (!CATALOG_MODES.has(data.mode)) {
+    throw new CatalogError("catalog.mode must be demo or live");
   }
   if (!Array.isArray(data.versions) || data.versions.length === 0) {
     throw new CatalogError("catalog.versions must be a non-empty array");
@@ -166,6 +176,7 @@ export function validateCatalogShape(data) {
   const entryIds = new Set();
   const namesByVersion = new Map();
   const svgFiles = new Set();
+  const allowedKinds = MODE_KINDS[data.mode];
   const entries = data.entries.map((entry, index) => {
     if (!isPlainObject(entry)) throw new CatalogError(`entries[${index}] must be an object`);
     const id = requireString(entry.id, `entries[${index}].id`);
@@ -173,7 +184,7 @@ export function validateCatalogShape(data) {
     if (entryIds.has(id)) throw new CatalogError(`duplicate entry id: ${id}`);
     entryIds.add(id);
     const name = requireString(entry.name, `entries[${index}].name`);
-    if (!/^Demo Sample [A-Z]$/.test(name)) {
+    if (data.mode === "demo" && !/^Demo Sample [A-Z]$/.test(name)) {
       throw new CatalogError(`entries[${index}].name must be a clear demo label`);
     }
     const versionNames = namesByVersion.get(entry.versionId) ?? new Set();
@@ -182,8 +193,10 @@ export function validateCatalogShape(data) {
     }
     versionNames.add(name);
     namesByVersion.set(entry.versionId, versionNames);
-    if (entry.kind !== "self-drawn-demo") {
-      throw new CatalogError(`entries[${index}].kind must be self-drawn-demo`);
+    if (!allowedKinds.has(entry.kind)) {
+      throw new CatalogError(
+        `entries[${index}].kind must be ${[...allowedKinds].join(" or ")} for mode ${data.mode}`
+      );
     }
     if (!versionIds.has(entry.versionId)) {
       throw new CatalogError(`entries[${index}].versionId does not reference a version`);
@@ -192,27 +205,35 @@ export function validateCatalogShape(data) {
     if (!SVG_FILE_RE.test(svgFile)) throw new CatalogError(`entries[${index}].svgFile is invalid`);
     if (svgFiles.has(svgFile)) throw new CatalogError(`duplicate svg file: ${svgFile}`);
     svgFiles.add(svgFile);
-    for (const field of ["provider", "harness", "harnessVersion"]) {
-      if (entry[field] !== null) {
-        throw new CatalogError(`demo entries must leave ${field}=null`);
+    if (data.mode === "demo") {
+      for (const field of ["provider", "harness", "harnessVersion"]) {
+        if (entry[field] !== null) {
+          throw new CatalogError(`demo entries must leave ${field}=null`);
+        }
+      }
+      if (entry.generatedAt !== null) {
+        throw new CatalogError("demo entries must leave generatedAt=null");
+      }
+      if (entry.durationMs !== null) {
+        throw new CatalogError("demo entries must leave durationMs=null");
       }
     }
-    if (entry.generatedAt !== null) {
-      throw new CatalogError("demo entries must leave generatedAt=null");
-    }
-    if (entry.durationMs !== null) {
-      throw new CatalogError("demo entries must leave durationMs=null");
-    }
+    const provider = optionalString(entry.provider, `entries[${index}].provider`);
+    const harness = optionalString(entry.harness, `entries[${index}].harness`);
+    const harnessVersion = optionalString(
+      entry.harnessVersion,
+      `entries[${index}].harnessVersion`
+    );
     return Object.freeze({
       id,
       versionId: entry.versionId,
       name,
       kind: entry.kind,
-      provider: null,
-      harness: null,
-      harnessVersion: null,
-      generatedAt: null,
-      durationMs: null,
+      provider: data.mode === "live" ? provider : null,
+      harness: data.mode === "live" ? harness : null,
+      harnessVersion: data.mode === "live" ? harnessVersion : null,
+      generatedAt: optionalIso(entry.generatedAt, `entries[${index}].generatedAt`),
+      durationMs: optionalDuration(entry.durationMs, `entries[${index}].durationMs`),
       svgFile
     });
   });
@@ -221,8 +242,50 @@ export function validateCatalogShape(data) {
     mode: data.mode,
     versions: Object.freeze(versions),
     entries: Object.freeze(entries),
-    counts: Object.freeze({ entries: entries.length, matchesPerRound: entries.length - 1 })
+    counts: Object.freeze({ entries: entries.length, matchesPerRound: entries.length - 1 }),
+    config: validateConfig(data.config)
   };
+}
+
+function validateConfig(raw) {
+  if (raw === undefined) {
+    return Object.freeze({ contactEmail: null, banner: null, music: null });
+  }
+  if (!isPlainObject(raw)) throw new CatalogError("catalog.config must be an object");
+  const contactEmail = raw.contactEmail ?? null;
+  if (
+    contactEmail !== null &&
+    (typeof contactEmail !== "string" || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contactEmail))
+  ) {
+    throw new CatalogError("config.contactEmail is malformed");
+  }
+  let banner = null;
+  if (raw.banner != null) {
+    if (!isPlainObject(raw.banner)) throw new CatalogError("config.banner must be an object");
+    const text = requireString(raw.banner.text, "config.banner.text");
+    const href =
+      raw.banner.href === null || raw.banner.href === undefined
+        ? null
+        : requireString(raw.banner.href, "config.banner.href");
+    if (href !== null && !/^(?:\/|#)/.test(href)) {
+      throw new CatalogError("config.banner.href must be a local link");
+    }
+    banner = Object.freeze({ text, href });
+  }
+  let music = null;
+  if (raw.music != null) {
+    if (!isPlainObject(raw.music)) throw new CatalogError("config.music must be an object");
+    music = Object.freeze({
+      status: optionalString(raw.music.status, "config.music.status") ?? "planned",
+      src: optionalString(raw.music.src, "config.music.src"),
+      title: optionalString(raw.music.title, "config.music.title"),
+      artist: optionalString(raw.music.artist, "config.music.artist"),
+      license: optionalString(raw.music.license, "config.music.license"),
+      source: optionalString(raw.music.source, "config.music.source"),
+      enabled: raw.music.enabled === true
+    });
+  }
+  return Object.freeze({ contactEmail, banner, music });
 }
 
 async function realFilesUnder(root, dir) {
@@ -264,7 +327,7 @@ export async function loadCatalog(root) {
     const info = await stat(absolute);
     if (!info.isFile()) throw new CatalogError(`not a file: ${entry.svgFile}`);
     const text = await readFile(absolute, "utf8");
-    const checked = validateSvg(text, entry.svgFile);
+    const checked = validateSvg(text, entry.svgFile, { demo: normalized.mode === "demo" });
     sizes[entry.id] = checked.bytes;
   }
 
@@ -287,9 +350,9 @@ export function buildMeta(catalog) {
       matchesPerRound: Math.max(0, defaultEntries.length - 1)
     },
     config: {
-      contactEmail: null,
-      banner: null,
-      music: { status: "planned" }
+      contactEmail: catalog.config?.contactEmail ?? null,
+      banner: catalog.config?.banner ?? null,
+      music: catalog.config?.music ?? { status: "planned" }
     }
   };
 }

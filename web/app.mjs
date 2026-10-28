@@ -3,8 +3,18 @@
    unfinished routes stay explicit placeholders rather than fake data. */
 
 import { initI18n, onLangChange, t, getLang } from "./i18n.mjs";
-import { createSession, getCurrentSession, getSession } from "./api.mjs";
+import {
+  createSession,
+  createShare,
+  getCurrentSession,
+  getEntry,
+  getLeaderboard,
+  getSession,
+  getShare
+} from "./api.mjs";
 import { BattleController } from "./game.mjs";
+import { drawShareCanvas, downloadCanvas, renderQr } from "./share.mjs";
+import { applyAudioConfig, initAudio, refreshAudioCopy } from "./audio.mjs";
 import {
   $,
   $$,
@@ -46,13 +56,24 @@ const state = {
   loadingError: null,
   loadingSeq: 0,
   battleSeq: 0,
-  resultSeq: 0
+  resultSeq: 0,
+  leaderboardSeq: 0,
+  shareSeq: 0,
+  leaderboardVersion: null,
+  leaderboardData: null,
+  entryData: null,
+  promptVersion: null,
+  shareToken: null,
+  shareSnapshot: null
 };
 
 const app = $("#app");
 const homeView = $("#view-home");
 const loadingView = $("#view-loading");
 const battleView = $("#view-battle");
+const resultView = $("#view-result");
+const leaderboardView = $("#view-leaderboard");
+const shareView = $("#view-share");
 const placeholderView = $("#view-placeholder");
 let battle = null;
 const rulesDialog = $("#rules-dialog");
@@ -66,6 +87,16 @@ const loadingDemo = $("#loading-demo");
 const loadingDots = $("#loading-dots");
 const loadingError = $("#loading-error");
 const loadingErrorText = $("#loading-error-text");
+const promptDialog = $("#prompt-dialog");
+const entryDialog = $("#entry-dialog");
+const promptVersion = $("#prompt-version");
+const promptText = $("#prompt-text");
+const promptNote = $("#prompt-note");
+const leaderboardVersion = $("#leaderboard-version");
+const shareCanvas = $("#share-canvas");
+const shareQr = $("#share-qr");
+const shareMeta = $("#share-meta");
+const banner = $("#banner");
 
 function isPlainObject(value) {
   return Boolean(value) && typeof value === "object" && !Array.isArray(value);
@@ -73,7 +104,9 @@ function isPlainObject(value) {
 
 function validateMeta(data) {
   if (!isPlainObject(data)) throw new MetaError("invalid", "meta is not an object");
-  if (data.mode !== "demo") throw new MetaError("invalid", "P1 expects demo mode");
+  if (data.mode !== "demo" && data.mode !== "live") {
+    throw new MetaError("invalid", "meta mode must be demo or live");
+  }
   if (!Array.isArray(data.versions) || data.versions.length === 0) {
     throw new MetaError("invalid", "meta has no versions");
   }
@@ -105,11 +138,25 @@ function validateMeta(data) {
   ) {
     throw new MetaError("invalid", "configured contact email is malformed");
   }
-  if (banner !== null && !isPlainObject(banner)) {
-    throw new MetaError("invalid", "banner config is malformed");
+  if (banner !== null) {
+    if (!isPlainObject(banner) || typeof banner.text !== "string" || !banner.text.trim()) {
+      throw new MetaError("invalid", "banner config is malformed");
+    }
+    if (
+      banner.href !== null &&
+      banner.href !== undefined &&
+      (typeof banner.href !== "string" || !/^(?:\/|#)/.test(banner.href))
+    ) {
+      throw new MetaError("invalid", "banner link must be local");
+    }
   }
   if (!isPlainObject(music) || typeof music.status !== "string") {
     throw new MetaError("invalid", "music config is malformed");
+  }
+  if (music.src !== null && music.src !== undefined) {
+    if (typeof music.src !== "string" || !music.src.startsWith("/")) {
+      throw new MetaError("invalid", "music source must be local");
+    }
   }
   return data;
 }
@@ -175,6 +222,7 @@ function renderMetaDependent() {
 
   for (const chip of $$("[data-demo-chip]")) {
     chip.textContent = t("demo.badge");
+    chip.hidden = state.meta?.mode === "live";
   }
 
   if (loadingDemo) {
@@ -231,6 +279,8 @@ function markMetaError(error) {
   setStartEnabled(false);
   renderMetaDependent();
   renderContact();
+  renderBanner();
+  syncMusicConfig();
 }
 
 function storeMeta(meta) {
@@ -241,6 +291,12 @@ function storeMeta(meta) {
   hideMetaNotice();
   renderMetaDependent();
   renderContact();
+  renderBanner();
+  syncMusicConfig();
+  if (!state.leaderboardVersion) {
+    state.leaderboardVersion = meta.versions[0]?.id ?? null;
+  }
+  if (!state.promptVersion) state.promptVersion = meta.versions[0]?.id ?? null;
 }
 
 async function loadMeta({ force = false } = {}) {
@@ -284,6 +340,18 @@ function updateDocumentTitle() {
     document.title = t("result.documentTitle");
     return;
   }
+  if (route.name === "leaderboard") {
+    document.title = t("leaderboard.documentTitle");
+    return;
+  }
+  if (route.name === "share") {
+    document.title = t("share.documentTitle");
+    return;
+  }
+  if (route.name === "prompt") {
+    document.title = t("prompt.documentTitle");
+    return;
+  }
   document.title = `${t(`placeholder.${route.key}.title`)} · Peliarena`;
 }
 
@@ -317,9 +385,10 @@ function parseRoute() {
   if (battleRoute) return battleRoute;
   const resultRoute = parseSessionRoute(path, "/result");
   if (resultRoute) return resultRoute;
-  if (path === "/leaderboard") return { name: "placeholder", key: "leaderboard" };
-  if (path === "/prompt") return { name: "placeholder", key: "prompt" };
-  if (path.startsWith("/share/")) return { name: "placeholder", key: "share" };
+  if (path === "/leaderboard") return { name: "leaderboard" };
+  if (path === "/prompt") return { name: "prompt" };
+  const shareRoute = parseSessionRoute(path, "/share");
+  if (shareRoute) return { name: "share", shareToken: shareRoute.sessionId };
   return { name: "placeholder", key: "notfound" };
 }
 
@@ -339,22 +408,359 @@ function renderPlaceholder(key) {
   if (body) body.textContent = t(`placeholder.${safeKey}.body`);
 }
 
-function renderResult(session) {
-  state.resultSession = session;
-  const badge = $("#placeholder-eyebrow");
-  const title = $("#placeholder-title");
-  const body = $("#placeholder-body");
-  if (badge) badge.textContent = t("result.badge");
-  if (title) title.textContent = t("result.title");
-  if (body) {
-    const name = session?.champion?.name;
-    body.textContent = name ? t("result.body", { name }) : t("result.unavailable");
+function formatDate(iso, { dateOnly = false } = {}) {
+  if (typeof iso !== "string" || !iso) return t("entry.notRecorded");
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return t("entry.notRecorded");
+  return new Intl.DateTimeFormat(getLang() === "en" ? "en-GB" : "zh-CN", {
+    timeZone: "Asia/Shanghai",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    ...(dateOnly ? {} : { hour: "2-digit", minute: "2-digit" })
+  }).format(date);
+}
+
+function formatDuration(value) {
+  if (value === null || value === undefined) return t("entry.notRecorded");
+  if (!Number.isFinite(value)) return t("entry.notRecorded");
+  return t("entry.durationValue", { seconds: (value / 1000).toFixed(1) });
+}
+
+function versionLabel(id) {
+  return t("version.short", { version: id });
+}
+
+function renderBanner() {
+  if (!(banner instanceof HTMLElement)) return;
+  const config = state.meta?.config?.banner;
+  banner.replaceChildren();
+  if (!config?.text) {
+    banner.hidden = true;
+    return;
+  }
+  banner.hidden = false;
+  if (config.href) {
+    const link = document.createElement("a");
+    link.href = config.href;
+    link.textContent = config.text;
+    link.className = "banner__link";
+    banner.append(link);
+  } else {
+    const text = document.createElement("span");
+    text.textContent = config.text;
+    banner.append(text);
   }
 }
 
+function syncMusicConfig() {
+  applyAudioConfig(state.meta?.config?.music ?? null);
+}
+
+function fillVersionSelect(select, selected, { withLabel = false } = {}) {
+  if (!(select instanceof HTMLSelectElement)) return;
+  select.replaceChildren();
+  const versions = state.meta?.versions ?? [];
+  for (const version of versions) {
+    const option = document.createElement("option");
+    option.value = version.id;
+    option.textContent = withLabel
+      ? t("version.option", { version: version.id })
+      : versionLabel(version.id);
+    select.append(option);
+  }
+  const fallback = versions[0]?.id ?? "";
+  select.value = versions.some((version) => version.id === selected) ? selected : fallback;
+}
+
+function renderPrompt() {
+  if (!(promptText instanceof HTMLTextAreaElement)) return;
+  const versions = state.meta?.versions ?? [];
+  if (versions.length === 0) {
+    promptText.value = "";
+    return;
+  }
+  if (!versions.some((version) => version.id === state.promptVersion)) {
+    state.promptVersion = versions[0].id;
+  }
+  fillVersionSelect(promptVersion, state.promptVersion, { withLabel: true });
+  const version = versions.find((item) => item.id === state.promptVersion) ?? versions[0];
+  promptText.value = version.prompt;
+  if (promptNote) {
+    promptNote.textContent = t(
+      state.meta?.mode === "demo" ? "prompt.demoNote" : "prompt.liveNote"
+    );
+  }
+}
+
+async function openPromptDialog(trigger = null) {
+  if (state.metaStatus !== "ready") {
+    try {
+      await loadMeta();
+    } catch {
+      showToast(t("notice.metaFailed"));
+      return;
+    }
+  }
+  renderPrompt();
+  openDialog(promptDialog, trigger);
+}
+
+async function copyPrompt() {
+  if (!(promptText instanceof HTMLTextAreaElement)) return;
+  promptText.focus();
+  promptText.select();
+  promptText.setSelectionRange(0, promptText.value.length);
+  let copied = false;
+  if (navigator.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(promptText.value);
+      copied = true;
+    } catch {
+      copied = false;
+    }
+  }
+  if (!copied) {
+    try {
+      copied = document.execCommand("copy");
+    } catch {
+      copied = false;
+    }
+  }
+  showToast(copied ? t("prompt.copied") : t("prompt.copyFailed"));
+}
+
+function movementText(movement) {
+  if (movement === "new") return { text: t("leaderboard.new"), kind: "new" };
+  if (typeof movement !== "number" || movement === 0) {
+    return { text: "—", kind: "same" };
+  }
+  return movement > 0
+    ? { text: t("leaderboard.up", { count: movement }), kind: "up" }
+    : { text: t("leaderboard.down", { count: Math.abs(movement) }), kind: "down" };
+}
+
+function renderLeaderboard() {
+  const rows = $("#leaderboard-rows");
+  if (!(rows instanceof HTMLElement)) return;
+  const data = state.leaderboardData;
+  fillVersionSelect(leaderboardVersion, state.leaderboardVersion);
+  if (!data) {
+    rows.replaceChildren();
+    return;
+  }
+  rows.replaceChildren();
+  for (const entry of data.entries) {
+    const tr = document.createElement("tr");
+    tr.dataset.entryId = entry.entryId;
+
+    const rankCell = document.createElement("td");
+    rankCell.className = "leaderboard__rank";
+    const rank = document.createElement("span");
+    rank.className = "rank-badge";
+    rank.textContent = String(entry.rank);
+    rankCell.append(rank);
+
+    const artCell = document.createElement("td");
+    const image = document.createElement("img");
+    image.className = "leaderboard__art";
+    image.src = entry.artUrl;
+    image.alt = t("leaderboard.artAlt", { name: entry.name });
+    image.loading = "lazy";
+    artCell.append(image);
+
+    const nameCell = document.createElement("td");
+    const name = document.createElement("span");
+    name.className = "leaderboard__name";
+    name.textContent = entry.name;
+    const sub = document.createElement("span");
+    sub.className = "leaderboard__sub";
+    sub.textContent =
+      entry.kind === "self-drawn-demo"
+        ? t("leaderboard.demoKind")
+        : [entry.provider, entry.harness, entry.harnessVersion].filter(Boolean).join(" · ") ||
+          t("entry.notRecorded");
+    nameCell.append(name, sub);
+
+    const winsCell = document.createElement("td");
+    winsCell.className = "leaderboard__number leaderboard__wins";
+    winsCell.textContent = String(entry.wins);
+    const lossesCell = document.createElement("td");
+    lossesCell.className = "leaderboard__number leaderboard__losses";
+    lossesCell.textContent = String(entry.losses);
+
+    const movementCell = document.createElement("td");
+    const change = movementText(entry.movement);
+    const changeNode = document.createElement("span");
+    changeNode.className = `movement movement--${change.kind}`;
+    changeNode.textContent = change.text;
+    movementCell.append(changeNode);
+
+    const mobileStats = document.createElement("span");
+    mobileStats.className = "leaderboard__mobile-stats";
+    mobileStats.textContent =
+      `${t("leaderboard.wins")} ${entry.wins} · ` +
+      `${t("leaderboard.losses")} ${entry.losses} · ${change.text}`;
+    nameCell.append(mobileStats);
+
+    const detailCell = document.createElement("td");
+    const detail = document.createElement("button");
+    detail.className = "leaderboard__detail";
+    detail.type = "button";
+    detail.dataset.action = "open-entry";
+    detail.dataset.entryId = entry.entryId;
+    detail.setAttribute("aria-label", t("leaderboard.openDetail", { name: entry.name }));
+    detail.textContent = "›";
+    detailCell.append(detail);
+
+    tr.append(rankCell, artCell, nameCell, winsCell, lossesCell, movementCell, detailCell);
+    rows.append(tr);
+  }
+  if (shareMeta) {
+    /* The leaderboard meta node is separate from the share page. */
+  }
+  const meta = $("#leaderboard-meta");
+  if (meta) {
+    meta.textContent = t("leaderboard.statsAt", {
+      statsAt: formatDate(data.statsAt),
+      baseline: data.baselineDate
+    });
+  }
+}
+
+async function loadLeaderboard(versionId) {
+  const sequence = ++state.leaderboardSeq;
+  state.leaderboardVersion = versionId;
+  const meta = $("#leaderboard-meta");
+  if (meta) meta.textContent = t("leaderboard.loading");
+  try {
+    const data = await getLeaderboard(versionId);
+    if (sequence !== state.leaderboardSeq) return;
+    state.leaderboardData = data;
+    renderLeaderboard();
+  } catch {
+    if (sequence !== state.leaderboardSeq) return;
+    state.leaderboardData = null;
+    if (meta) meta.textContent = t("leaderboard.unavailable");
+    showToast(t("leaderboard.unavailable"));
+  }
+}
+
+async function openLeaderboard() {
+  if (state.metaStatus !== "ready") {
+    try {
+      await loadMeta();
+    } catch {
+      showToast(t("notice.metaFailed"));
+      return;
+    }
+  }
+  const versions = state.meta?.versions ?? [];
+  if (!state.leaderboardVersion) state.leaderboardVersion = versions[0]?.id ?? null;
+  if (!state.leaderboardVersion) return;
+  await loadLeaderboard(state.leaderboardVersion);
+}
+
+function renderEntryDetail(data) {
+  if (!(entryDialog instanceof HTMLDialogElement)) return;
+  const entry = data?.entry;
+  if (!entry) return;
+  const art = $("#entry-art");
+  if (art instanceof HTMLImageElement) {
+    art.src = entry.artUrl;
+    art.alt = t("leaderboard.artAlt", { name: entry.name });
+  }
+  const set = (id, value) => {
+    const node = $(id);
+    if (node) node.textContent = value;
+  };
+  set("#entry-name", entry.name);
+  set("#entry-provider", entry.provider || t("entry.notRecorded"));
+  set(
+    "#entry-harness",
+    [entry.harness, entry.harnessVersion].filter(Boolean).join(" · ") || t("entry.notRecorded")
+  );
+  set("#entry-generated", formatDate(entry.generatedAt));
+  set("#entry-duration", formatDuration(entry.durationMs));
+  set("#entry-version", versionLabel(entry.versionId));
+  set("#entry-wins", data.stats ? String(data.stats.wins) : "—");
+  set("#entry-losses", data.stats ? String(data.stats.losses) : "—");
+  set(
+    "#entry-note",
+    t(data.entry.kind === "self-drawn-demo" ? "entry.demoNote" : "entry.liveNote")
+  );
+}
+
+async function openEntry(entryId, trigger = null) {
+  try {
+    const data = await getEntry(entryId);
+    state.entryData = data;
+    renderEntryDetail(data);
+    openDialog(entryDialog, trigger);
+  } catch {
+    showToast(t("leaderboard.unavailable"));
+  }
+}
+
+function resetResultView() {
+  const name = $("#result-name");
+  const art = $("#result-art");
+  if (name) name.textContent = "";
+  if (art instanceof HTMLImageElement) {
+    art.removeAttribute("src");
+    art.alt = "";
+  }
+  const sub = $("#result-sub");
+  if (sub) sub.textContent = "";
+}
+
+function renderResult(session) {
+  state.resultSession = session;
+  const result = session?.result;
+  const champion = result?.champion ?? session?.champion;
+  const name = $("#result-name");
+  const art = $("#result-art");
+  const sub = $("#result-sub");
+  if (!champion) {
+    if (name) name.textContent = t("result.unavailable");
+    if (art instanceof HTMLImageElement) art.removeAttribute("src");
+    return;
+  }
+  if (name) name.textContent = champion.name;
+  if (art instanceof HTMLImageElement) {
+    art.src = champion.artUrl;
+    art.alt = t("result.artAlt", { name: champion.name });
+  }
+  if (sub) {
+    sub.textContent = t("result.picked", {
+      votes: session.progress.votes,
+      total: session.progress.total
+    });
+  }
+  const set = (id, value) => {
+    const node = $(id);
+    if (node) node.textContent = value;
+  };
+  set("#result-wins", result ? String(result.roundWins) : "—");
+  set("#result-rank", result?.siteRank ? String(result.siteRank) : "—");
+  set("#result-version", t("result.version", { version: versionLabel(session.versionId) }));
+  set(
+    "#result-round-meta",
+    t("result.roundMeta", { votes: session.progress.votes, total: session.progress.total })
+  );
+  set(
+    "#result-stats-time",
+    result ? t("result.statsAt", { date: formatDate(result.statsAt) }) : ""
+  );
+  const share = document.querySelector('[data-action="share-result"]');
+  if (share instanceof HTMLButtonElement) share.disabled = false;
+}
+
 async function openResult(sessionId) {
+  resetResultView();
   if (!sessionId) {
-    renderPlaceholder("result");
+    const name = $("#result-name");
+    if (name) name.textContent = t("result.unavailable");
     return;
   }
   const sequence = ++state.resultSeq;
@@ -369,11 +775,77 @@ async function openResult(sessionId) {
       renderResult(session);
       return;
     }
-    renderPlaceholder("result");
+    const name = $("#result-name");
+    if (name) name.textContent = t("result.unavailable");
   } catch {
     if (sequence !== state.resultSeq) return;
-    renderPlaceholder("result");
     showToast(t("result.unavailable"));
+    const name = $("#result-name");
+    if (name) name.textContent = t("result.unavailable");
+  }
+}
+
+async function shareCurrentResult(button) {
+  const session = state.resultSession;
+  if (!session || session.status !== "complete") {
+    showToast(t("result.unavailable"));
+    return;
+  }
+  if (button instanceof HTMLButtonElement) button.disabled = true;
+  try {
+    const data = await createShare(session.id);
+    if (!data?.token) throw new Error("share token missing");
+    navigate(`#/share/${encodeURIComponent(data.token)}`);
+  } catch {
+    showToast(t("share.createFailed"));
+  } finally {
+    if (button instanceof HTMLButtonElement) button.disabled = false;
+  }
+}
+
+async function renderShareSnapshot() {
+  if (!(shareCanvas instanceof HTMLCanvasElement) || !state.shareSnapshot) return;
+  await drawShareCanvas(shareCanvas, state.shareSnapshot, state.shareToken, {
+    t,
+    lang: getLang()
+  });
+  if (shareQr instanceof HTMLCanvasElement) renderQr(shareQr, state.shareToken);
+  if (shareMeta) {
+    shareMeta.textContent = t("share.meta", {
+      date: formatDate(state.shareSnapshot.statsAt, { dateOnly: true }),
+      rank: state.shareSnapshot.siteRank
+    });
+  }
+}
+
+async function openShare(token) {
+  state.shareToken = token;
+  state.shareSnapshot = null;
+  if (shareMeta) shareMeta.textContent = t("share.loading");
+  if (!token) {
+    if (shareMeta) shareMeta.textContent = t("share.unavailable");
+    return;
+  }
+  const sequence = ++state.shareSeq;
+  try {
+    const data = await getShare(token);
+    if (sequence !== state.shareSeq) return;
+    state.shareSnapshot = data.share;
+    await renderShareSnapshot();
+  } catch {
+    if (sequence !== state.shareSeq) return;
+    if (shareMeta) shareMeta.textContent = t("share.unavailable");
+    showToast(t("share.unavailable"));
+  }
+}
+
+async function downloadShare() {
+  if (!(shareCanvas instanceof HTMLCanvasElement) || !state.shareSnapshot) return;
+  try {
+    await downloadCanvas(shareCanvas, `peliarena-${state.shareToken}.png`);
+    showToast(t("share.downloaded"));
+  } catch {
+    showToast(t("share.downloadFailed"));
   }
 }
 
@@ -542,11 +1014,15 @@ function startLoading() {
 function route() {
   const next = parseRoute();
   const previous = state.route;
+  state.route = next;
+  if (previous?.name === "prompt" && next.name !== "prompt") {
+    closeDialog(promptDialog, { restoreFocus: false });
+  }
+  if (entryDialog?.open) closeDialog(entryDialog, { restoreFocus: false });
   if (previous?.name === "loading" && next.name !== "loading") abortLoading();
   if (previous?.name === "battle" && next.name !== "battle") battle?.stop();
   if (previous?.name === "result" && next.name !== "result") state.resultSession = null;
-  state.route = next;
-  for (const view of [homeView, loadingView, battleView, placeholderView]) {
+  for (const view of [homeView, loadingView, battleView, resultView, leaderboardView, shareView, placeholderView]) {
     if (view) view.hidden = true;
   }
   if (app) app.dataset.view = next.name;
@@ -559,9 +1035,17 @@ function route() {
     if (battleView) battleView.hidden = false;
     void openBattle(next.sessionId);
   } else if (next.name === "result") {
-    if (placeholderView) placeholderView.hidden = false;
-    renderPlaceholder("result");
+    if (resultView) resultView.hidden = false;
     void openResult(next.sessionId);
+  } else if (next.name === "leaderboard") {
+    if (leaderboardView) leaderboardView.hidden = false;
+    void openLeaderboard();
+  } else if (next.name === "share") {
+    if (shareView) shareView.hidden = false;
+    void openShare(next.shareToken);
+  } else if (next.name === "prompt") {
+    if (homeView) homeView.hidden = false;
+    void openPromptDialog();
   } else {
     if (placeholderView) placeholderView.hidden = false;
     renderPlaceholder(next.key);
@@ -631,13 +1115,38 @@ function bindEvents() {
     } else if (action === "exit-battle") {
       event.preventDefault();
       navigate("#/");
+    } else if (action === "share-result") {
+      event.preventDefault();
+      void shareCurrentResult(target);
+    } else if (action === "download-share") {
+      event.preventDefault();
+      void downloadShare();
+    } else if (action === "open-entry") {
+      event.preventDefault();
+      void openEntry(target.dataset.entryId, target);
+    } else if (action === "copy-prompt") {
+      event.preventDefault();
+      void copyPrompt();
     }
   });
 
-  const musicToggle = $("#music-toggle");
-  if (musicToggle instanceof HTMLButtonElement) {
-    musicToggle.addEventListener("click", () => {
-      showToast(t("toast.music"));
+  if (leaderboardVersion instanceof HTMLSelectElement) {
+    leaderboardVersion.addEventListener("change", () => {
+      state.leaderboardVersion = leaderboardVersion.value;
+      void loadLeaderboard(leaderboardVersion.value);
+    });
+  }
+
+  if (promptVersion instanceof HTMLSelectElement) {
+    promptVersion.addEventListener("change", () => {
+      state.promptVersion = promptVersion.value;
+      renderPrompt();
+    });
+  }
+
+  if (promptDialog instanceof HTMLDialogElement) {
+    promptDialog.addEventListener("close", () => {
+      if (state.route?.name === "prompt") navigate("#/", { replace: true });
     });
   }
 
@@ -646,22 +1155,33 @@ function bindEvents() {
   onLangChange(() => {
     renderMetaDependent();
     renderContact();
+    renderBanner();
+    refreshAudioCopy(t);
     if (state.route?.name === "placeholder") renderPlaceholder(state.placeholderKey);
     if (state.route?.name === "battle") battle?.refreshCopy();
-    if (state.route?.name === "result") {
-      if (state.resultSession) renderResult(state.resultSession);
-      else renderPlaceholder("result");
-    }
+    if (state.route?.name === "result" && state.resultSession) renderResult(state.resultSession);
+    if (state.route?.name === "leaderboard" && state.leaderboardData) renderLeaderboard();
+    if (state.route?.name === "prompt" && promptDialog?.open) renderPrompt();
+    if (entryDialog?.open && state.entryData) renderEntryDetail(state.entryData);
+    if (state.route?.name === "share" && state.shareSnapshot) void renderShareSnapshot();
     if (state.route?.name === "loading" && state.loading) setQuip(state.loading);
     if (state.loadingError) {
       if (loadingQuip) loadingQuip.textContent = t("loading.failedTitle");
-      if (loadingErrorText) loadingErrorText.textContent = t("loading.failed");
+      if (loadingErrorText) {
+        loadingErrorText.textContent = t(
+          state.loadingError?.artwork ? "loading.artFailed" : "loading.failed"
+        );
+      }
     }
     updateDocumentTitle();
   });
 }
 
 function init() {
+  initAudio({
+    translate: t,
+    onError: (message) => showToast(message)
+  });
   battle = new BattleController({
     t,
     onComplete: (session) => {

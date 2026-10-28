@@ -102,7 +102,9 @@ test("committed catalogue is a labelled 8-entry demo with derived counts", async
   assert.equal(meta.versions[0].prompt, catalog.versions[0].prompt);
   assert.equal(meta.config.contactEmail, null);
   assert.equal(meta.config.banner, null);
-  assert.deepEqual(meta.config.music, { status: "planned" });
+  assert.equal(meta.config.music.status, "ready");
+  assert.equal(meta.config.music.enabled, false);
+  assert.equal(meta.config.music.license, "CC0");
 
   const publicText = JSON.stringify(meta);
   for (const entry of catalog.entries) {
@@ -113,7 +115,7 @@ test("committed catalogue is a labelled 8-entry demo with derived counts", async
 
 test("catalogue shape rejects invented, duplicate and malformed metadata", () => {
   const cases = [
-    ["non-demo mode", (data) => { data.mode = "production"; }, /P1 only accepts mode=demo/],
+    ["unknown mode", (data) => { data.mode = "production"; }, /mode must be demo or live/],
     ["empty versions", (data) => { data.versions = []; }, /versions must be a non-empty array/],
     ["too few entries", (data) => { data.entries = data.entries.slice(0, 1); }, /at least two/],
     ["duplicate version id", (data) => { data.versions.push({ ...data.versions[0] }); }, /duplicate version id/],
@@ -176,7 +178,7 @@ test("catalogue rejects SVGs with scripts, external refs or a fake canvas", () =
     ["missing viewBox", VALID_SVG.replace(' viewBox="0 0 120 80"', ""), /viewBox is missing/],
     ["bad viewBox", VALID_SVG.replace('viewBox="0 0 120 80"', 'viewBox="0 0 nope 80"'), /four numbers/],
     ["zero-size viewBox", VALID_SVG.replace('viewBox="0 0 120 80"', 'viewBox="0 0 0 80"'), /positive size/],
-    ["no animation", VALID_SVG.replace("@keyframes spin { to { transform: rotate(360deg); } }", ""), /CSS animation/],
+    ["no animation", VALID_SVG.replace("@keyframes spin { to { transform: rotate(360deg); } }", ""), /CSS or native SVG animation/],
     [
       "no reduced motion",
       VALID_SVG.replace("prefers-reduced-motion: reduce", "min-width: 999px"),
@@ -193,12 +195,18 @@ test("catalogue rejects SVGs with scripts, external refs or a fake canvas", () =
   ];
 
   for (const [label, text, pattern] of invalid) {
-    expectCatalogError(() => validateSvg(text, label), pattern);
+    expectCatalogError(() => validateSvg(text, label, { demo: true }), pattern);
   }
 
-  const checked = validateSvg(VALID_SVG, "valid-demo.svg");
+  const checked = validateSvg(VALID_SVG, "valid-demo.svg", { demo: true });
   assert.deepEqual(checked.viewBox, { x: 0, y: 0, width: 120, height: 80 });
   assert.equal(checked.bytes, Buffer.byteLength(VALID_SVG, "utf8"));
+
+  const live = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 80">
+    <style>@media (prefers-reduced-motion: reduce) { * { animation: none; } }</style>
+    <circle cx="40" cy="55" r="16"><animate attributeName="r" values="16;18;16" dur="1s" repeatCount="indefinite"/></circle>
+  </svg>`;
+  assert.doesNotThrow(() => validateSvg(live, "live.svg"));
 });
 
 test("loadCatalog checks the real SVG files and refuses unreferenced artwork", async (t) => {
@@ -294,4 +302,59 @@ test("SVG artwork gets an inline-style CSP without weakening the page CSP", asyn
   assert.match(pageCsp, /style-src 'self'/, "the HTML page must keep the strict style policy");
   assert.doesNotMatch(pageCsp, /'unsafe-inline'/, "the HTML page must not get inline-style permission");
   assert.match(pageCsp, /script-src 'self'/);
+});
+
+
+test("live catalog accepts real metadata and does not require demo SVG markers", () => {
+  const liveData = {
+    mode: "live",
+    versions: [{ id: "v1", prompt: "A real prompt", createdAt: "2026-10-28T00:00:00.000Z" }],
+    entries: [
+      {
+        id: "model-a",
+        versionId: "v1",
+        name: "Real Model A",
+        kind: "model-generated",
+        provider: "Vendor",
+        harness: "Harness",
+        harnessVersion: "1.2.3",
+        generatedAt: "2026-10-28T12:00:00.000Z",
+        durationMs: 8200,
+        svgFile: "data/svg/model-a.svg"
+      },
+      {
+        id: "model-b",
+        versionId: "v1",
+        name: "Real Model B",
+        kind: "model-generated",
+        provider: null,
+        harness: null,
+        harnessVersion: null,
+        generatedAt: null,
+        durationMs: null,
+        svgFile: "data/svg/model-b.svg"
+      }
+    ],
+    config: { contactEmail: null, banner: null, music: null }
+  };
+  const live = validateCatalogShape(liveData);
+  assert.equal(live.mode, "live");
+  assert.equal(live.entries[0].provider, "Vendor");
+  assert.equal(live.entries[1].provider, null);
+  assert.equal(live.entries[1].durationMs, null);
+  assert.doesNotThrow(() => validateSvg(
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10">
+      <style>@media (prefers-reduced-motion: reduce) { * { animation: none; } }</style>
+      <circle cx="5" cy="5" r="2"><animate attributeName="r" values="2;3;2" dur="1s" repeatCount="indefinite"/></circle>
+    </svg>`,
+    "live.svg"
+  ));
+
+  const demoAsLive = shapeCatalog(3);
+  demoAsLive.mode = "live";
+  expectCatalogError(() => validateCatalogShape(demoAsLive), /must be model-generated/);
+
+  const liveAsDemo = structuredClone(liveData);
+  liveAsDemo.mode = "demo";
+  expectCatalogError(() => validateCatalogShape(liveAsDemo), /clear demo label|must be self-drawn-demo/);
 });

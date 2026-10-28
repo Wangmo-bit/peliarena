@@ -69,3 +69,18 @@ export async function getLeaderboard(versionId) {
   const suffix = versionId ? `?version=${encodeURIComponent(versionId)}` : "";
   return request(`/api/leaderboard${suffix}`);
 }
+
+export async function getEntry(entryId) {
+  return request(`/api/entries/${encodeURIComponent(entryId)}`);
+}
+
+export async function createShare(sessionId) {
+  return request("/api/shares", {
+    method: "POST",
+    body: { sessionId }
+  });
+}
+
+export async function getShare(token) {
+  return request(`/api/shares/${encodeURIComponent(token)}`);
+}
