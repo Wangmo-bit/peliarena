@@ -52,7 +52,7 @@ Browser: Chromium through Playwright CLI. Desktop 1440×1000; mobile 390×844.
 5. Paper Riot mobile explanatory/interaction type too small. Increased readable labels; current visible start/language/nav controls were measured >=44px on mobile by Lead.
 6. Club champion total statistics relabeled as local cumulative stats, distinct from this round's survivor.
 
-Independent cold review closed its prompt and premature-record issues after narrow reread. Independent verifier ran all three flows and flagged an older Paper Riot mobile snapshot; final source has been remeasured by Lead, and a narrow independent recheck was requested.
+Independent cold review closed its prompt and premature-record issues after narrow reread. Independent verifier ran all three flows and flagged an older Paper Riot mobile snapshot; a narrow independent recheck on the frozen build subsequently measured start 363×80, language 78×44, no visible undersized controls, zero settled horizontal overflow and a successful vote hit-test at 390×844. That earlier mobile failure was withdrawn based on new evidence, not waived. Lead reran the full flow and exact copy check on all three final variants after the source fixes.
 
 ## Explicit limits
 
