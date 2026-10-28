@@ -243,27 +243,31 @@
               <div class="result__stat">
                 <svg class="icon result__stat-icon" aria-hidden="true"><use href="/web/assets/hand/icons.svg#icon-chart"></use></svg>
                 <div class="result__stat-copy">
-                  <span data-i18n="result.siteRank">当前榜单</span>
+                  <span data-i18n="result.siteRank">统计时名次</span>
                   <p class="result__stat-value"><span data-i18n="result.rankPrefix">第</span><strong id="result-rank">—</strong><span data-i18n="result.rankUnit">名</span></p>
                 </div>
               </div>
             </div>
-            <p class="result__meta" id="result-stats-time"></p>
-            <p class="result__meta" id="result-round-meta"></p>
           </div>
         </div>
         <div class="result__actions">
-          <a class="btn btn--primary" href="#/leaderboard">
-            <svg class="icon" aria-hidden="true"><use href="/web/assets/hand/icons.svg#icon-chart"></use></svg>
-            <span data-i18n="result.leaderboard">查看排行榜</span>
+          <a class="result__action" href="#/leaderboard">
+            <span class="btn btn--primary">
+              <svg class="icon" aria-hidden="true"><use href="/web/assets/hand/icons.svg#icon-chart"></use></svg>
+              <span data-i18n="result.leaderboard">查看排行榜</span>
+            </span>
           </a>
-          <button class="btn btn--outline" type="button" data-action="share-result">
-            <svg class="icon" aria-hidden="true"><use href="/web/assets/hand/icons.svg#icon-share"></use></svg>
-            <span data-i18n="result.share">分享我的选择</span>
+          <button class="result__action" type="button" data-action="share-result">
+            <span class="btn btn--outline">
+              <svg class="icon" aria-hidden="true"><use href="/web/assets/hand/icons.svg#icon-share"></use></svg>
+              <span data-i18n="result.share">分享我的选择</span>
+            </span>
           </button>
-          <a class="btn btn--ghost" href="#/">
-            <svg class="icon" aria-hidden="true"><use href="/web/assets/hand/icons.svg#icon-home"></use></svg>
-            <span data-i18n="result.home">回到首页</span>
+          <a class="result__action" href="#/">
+            <span class="btn btn--ghost">
+              <svg class="icon" aria-hidden="true"><use href="/web/assets/hand/icons.svg#icon-home"></use></svg>
+              <span data-i18n="result.home">回到首页</span>
+            </span>
           </a>
         </div>
         <p class="result__note"><span class="demo-chip" data-demo-chip data-i18n="demo.badge">演示模式</span><span id="result-note-text" data-i18n="result.note">演示数据，非真实排名。</span></p>
@@ -318,8 +322,18 @@
 
       <section class="view share" id="view-share" aria-labelledby="share-title" hidden>
         <div class="share__layout">
-          <figure class="share__card">
-            <canvas id="share-canvas" width="900" height="1260" aria-label="分享卡片预览" data-i18n-aria="share.previewA11y"></canvas>
+          <figure class="share__card" id="share-card" aria-busy="true">
+            <div class="share__frame">
+              <img class="share__preview" id="share-preview" alt="分享卡片预览" data-i18n-alt="share.previewA11y" hidden>
+              <p class="share__pending" id="share-pending" role="status" data-i18n="share.preparing">正在准备分享图…</p>
+              <div class="share__error" id="share-error" hidden>
+                <p class="share__error-text" id="share-error-text"></p>
+                <button class="btn btn--outline" type="button" id="share-error-retry" data-action="retry-share" hidden>
+                  <svg class="icon" aria-hidden="true"><use href="/web/assets/hand/icons.svg#icon-retry"></use></svg>
+                  <span data-i18n="share.retryPrepare">重试生成</span>
+                </button>
+              </div>
+            </div>
           </figure>
           <div class="share__panel">
             <header class="page-heading share__heading">
@@ -331,12 +345,12 @@
               </h1>
               <p class="page-sub" data-i18n="share.sub">保存一张只属于这轮的快照，发给朋友看看。</p>
             </header>
-            <button class="btn btn--primary share__download" type="button" data-action="download-share">
+            <button class="btn btn--primary share__download" type="button" data-action="download-share" disabled aria-busy="true">
               <svg class="icon" aria-hidden="true"><use href="/web/assets/hand/icons.svg#icon-download"></use></svg>
               <span data-i18n="share.download">下载分享图</span>
             </button>
-            <p class="share__hint" data-i18n="share.saveHint">也可以长按图片保存，发到喜欢的地方。</p>
-            <div class="share__qr-box">
+            <p class="share__hint" id="share-save-hint" hidden data-i18n="share.saveHint">也可以长按图片保存，发到喜欢的地方。</p>
+            <div class="share__qr-box" id="share-qr-box" hidden>
               <canvas id="share-qr" width="220" height="220" aria-label="分享二维码" data-i18n-aria="share.qrA11y"></canvas>
               <div>
                 <p class="share__qr-title" data-i18n="share.qrTitle">扫码打开同一张卡片</p>
@@ -351,7 +365,7 @@
             </div>
           </div>
         </div>
-        <p class="share__meta" id="share-meta"></p>
+        <p class="share__meta" id="share-meta" aria-live="polite"></p>
       </section>
 
       <section class="view placeholder" id="view-placeholder" aria-labelledby="placeholder-title" hidden>

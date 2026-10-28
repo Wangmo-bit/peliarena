@@ -13,7 +13,7 @@ import {
   getShare
 } from "./api.mjs";
 import { BattleController } from "./game.mjs";
-import { drawShareCanvas, downloadCanvas, renderQr } from "./share.mjs";
+import { blobToDataUrl, createShareCard, formatStatsAt, ShareRenderError } from "./share.mjs";
 import { applyAudioConfig, initAudio, refreshAudioCopy } from "./audio.mjs";
 import {
   $,
@@ -59,12 +59,15 @@ const state = {
   resultSeq: 0,
   leaderboardSeq: 0,
   shareSeq: 0,
+  shareRenderSeq: 0,
   leaderboardVersion: null,
   leaderboardData: null,
   entryData: null,
   promptVersion: null,
   shareToken: null,
-  shareSnapshot: null
+  shareSnapshot: null,
+  shareOutput: null,
+  shareFailure: null
 };
 
 const app = $("#app");
@@ -93,9 +96,17 @@ const promptVersion = $("#prompt-version");
 const promptText = $("#prompt-text");
 const promptNote = $("#prompt-note");
 const leaderboardVersion = $("#leaderboard-version");
-const shareCanvas = $("#share-canvas");
+const shareCard = $("#share-card");
+const sharePreview = $("#share-preview");
+const sharePending = $("#share-pending");
+const shareError = $("#share-error");
+const shareErrorText = $("#share-error-text");
+const shareErrorRetry = $("#share-error-retry");
 const shareQr = $("#share-qr");
+const shareQrBox = $("#share-qr-box");
 const shareMeta = $("#share-meta");
+const shareSaveHint = $("#share-save-hint");
+const shareDownload = $('[data-action="download-share"]');
 const banner = $("#banner");
 
 function isPlainObject(value) {
@@ -744,14 +755,7 @@ function resetResultView() {
   }
   const artError = $("#result-art-error");
   if (artError instanceof HTMLElement) artError.hidden = true;
-  for (const id of [
-    "#result-sub",
-    "#result-wins",
-    "#result-rank",
-    "#result-version",
-    "#result-stats-time",
-    "#result-round-meta"
-  ]) {
+  for (const id of ["#result-sub", "#result-wins", "#result-rank", "#result-version"]) {
     const node = $(id);
     if (node) node.textContent = id === "#result-wins" || id === "#result-rank" ? "—" : "";
   }
@@ -789,14 +793,14 @@ function renderResult(session) {
   };
   set("#result-wins", result ? String(result.roundWins) : "—");
   set("#result-rank", result?.siteRank ? String(result.siteRank) : "—");
-  set("#result-version", t("result.version", { version: versionLabel(session.versionId) }));
   set(
-    "#result-round-meta",
-    t("result.roundMeta", { votes: session.progress.votes, total: session.progress.total })
-  );
-  set(
-    "#result-stats-time",
-    result ? t("result.statsAt", { date: formatDate(result.statsAt) }) : ""
+    "#result-version",
+    result
+      ? t("result.facts", {
+          version: versionLabel(session.versionId),
+          date: formatDate(result.statsAt)
+        })
+      : t("result.version", { version: versionLabel(session.versionId) })
   );
   const live =
     state.metaStatus === "ready"
@@ -859,58 +863,211 @@ async function shareCurrentResult(button) {
   }
 }
 
-async function renderShareSnapshot() {
-  if (!(shareCanvas instanceof HTMLCanvasElement) || !state.shareSnapshot) return;
-  await drawShareCanvas(shareCanvas, state.shareSnapshot, state.shareToken, {
-    t,
-    lang: getLang()
-  });
-  if (shareQr instanceof HTMLCanvasElement) renderQr(shareQr, state.shareToken);
-  if (shareMeta) {
-    shareMeta.textContent = t("share.meta", {
-      date: formatDate(state.shareSnapshot.statsAt, { dateOnly: true }),
-      rank: state.shareSnapshot.siteRank
-    });
-  }
+function shareIsCurrent({ token, seq, renderSeq }) {
+  return (
+    state.route?.name === "share" &&
+    state.shareToken === token &&
+    state.shareSeq === seq &&
+    state.shareRenderSeq === renderSeq
+  );
 }
 
-async function openShare(token) {
-  state.shareToken = token;
-  state.shareSnapshot = null;
-  if (shareCanvas instanceof HTMLCanvasElement) {
-    const context = shareCanvas.getContext("2d");
-    context?.clearRect(0, 0, shareCanvas.width, shareCanvas.height);
+function setShareDownloadState(ready, labelKey = "share.download") {
+  if (shareDownload instanceof HTMLButtonElement) {
+    shareDownload.disabled = !ready;
+    shareDownload.setAttribute("aria-busy", String(!ready));
+  }
+  const label = shareDownload instanceof HTMLElement ? shareDownload.querySelector("span") : null;
+  if (label) label.textContent = t(labelKey);
+}
+
+function releaseShareOutput() {
+  if (state.shareOutput?.url) URL.revokeObjectURL(state.shareOutput.url);
+  state.shareOutput = null;
+  if (sharePreview instanceof HTMLImageElement) {
+    sharePreview.hidden = true;
+    sharePreview.removeAttribute("src");
+    delete sharePreview.dataset.token;
+    delete sharePreview.dataset.lang;
   }
   if (shareQr instanceof HTMLCanvasElement) {
     const context = shareQr.getContext("2d");
     context?.clearRect(0, 0, shareQr.width, shareQr.height);
   }
-  if (shareMeta) shareMeta.textContent = t("share.loading");
-  if (!token) {
-    if (shareMeta) shareMeta.textContent = t("share.unavailable");
-    return;
-  }
-  const sequence = ++state.shareSeq;
-  try {
-    const data = await getShare(token);
-    if (sequence !== state.shareSeq) return;
-    state.shareSnapshot = data.share;
-    await renderShareSnapshot();
-  } catch {
-    if (sequence !== state.shareSeq) return;
-    if (shareMeta) shareMeta.textContent = t("share.unavailable");
-    showToast(t("share.unavailable"));
+}
+
+function setShareBusy(metaKey) {
+  if (shareCard) shareCard.setAttribute("aria-busy", "true");
+  if (sharePending) sharePending.hidden = false;
+  if (shareError) shareError.hidden = true;
+  if (shareQrBox) shareQrBox.hidden = true;
+  if (shareSaveHint) shareSaveHint.hidden = true;
+  setShareDownloadState(false, "share.preparing");
+  if (shareMeta) shareMeta.textContent = t(metaKey);
+}
+
+function shareFailureKey(kind) {
+  if (kind === "font") return "share.fontFailed";
+  if (kind === "art") return "share.artFailed";
+  if (kind === "fetch") return "share.unavailable";
+  return "share.prepareFailed";
+}
+
+function setShareFailure({ kind, token }) {
+  state.shareFailure = { kind, token };
+  releaseShareOutput();
+  if (shareCard) shareCard.setAttribute("aria-busy", "false");
+  if (sharePending) sharePending.hidden = true;
+  if (shareError) shareError.hidden = false;
+  if (shareErrorText) shareErrorText.textContent = t(shareFailureKey(kind));
+  if (shareErrorRetry) shareErrorRetry.hidden = !token;
+  if (shareQrBox) shareQrBox.hidden = true;
+  if (shareSaveHint) shareSaveHint.hidden = true;
+  setShareDownloadState(false, "share.download");
+  if (shareMeta) {
+    shareMeta.textContent = t(kind === "fetch" ? "share.unavailable" : "share.prepareFailed");
   }
 }
 
-async function downloadShare() {
-  if (!(shareCanvas instanceof HTMLCanvasElement) || !state.shareSnapshot) return;
-  try {
-    await downloadCanvas(shareCanvas, `peliarena-${state.shareToken}.png`);
-    showToast(t("share.downloaded"));
-  } catch {
-    showToast(t("share.downloadFailed"));
+function publishShare(result, anchor) {
+  if (state.shareOutput?.url) URL.revokeObjectURL(state.shareOutput.url);
+  const url = URL.createObjectURL(result.blob);
+  state.shareOutput = {
+    url,
+    blob: result.blob,
+    token: anchor.token,
+    lang: anchor.lang,
+    filename: `peliarena-${anchor.token}.png`
+  };
+  if (sharePreview instanceof HTMLImageElement) {
+    sharePreview.src = anchor.previewUrl;
+    sharePreview.alt = t("share.previewA11y", {}, anchor.lang);
+    sharePreview.dataset.token = anchor.token;
+    sharePreview.dataset.lang = anchor.lang;
+    sharePreview.hidden = false;
   }
+  if (shareQr instanceof HTMLCanvasElement && result.qrCanvas instanceof HTMLCanvasElement) {
+    shareQr.width = result.qrCanvas.width;
+    shareQr.height = result.qrCanvas.height;
+    const context = shareQr.getContext("2d");
+    context?.drawImage(result.qrCanvas, 0, 0);
+  }
+  if (shareQrBox) shareQrBox.hidden = false;
+  if (shareSaveHint) shareSaveHint.hidden = false;
+  if (shareError) shareError.hidden = true;
+  if (sharePending) sharePending.hidden = true;
+  if (shareCard) shareCard.setAttribute("aria-busy", "false");
+  setShareDownloadState(true, "share.download");
+  if (shareMeta) {
+    shareMeta.textContent = t(
+      "share.meta",
+      {
+        date: formatStatsAt(anchor.snapshot.statsAt, anchor.lang),
+        version: anchor.snapshot.version?.id ?? "",
+        rank: anchor.snapshot.siteRank
+      },
+      anchor.lang
+    );
+  }
+}
+
+function startShareRender({ token, snapshot, seq, lang = getLang() }) {
+  const renderSeq = ++state.shareRenderSeq;
+  releaseShareOutput();
+  setShareBusy("share.preparing");
+  createShareCard({ snapshot, token, lang, t })
+    .then(async (result) => {
+      const previewUrl = await blobToDataUrl(result.blob);
+      if (!shareIsCurrent({ token, seq, renderSeq })) return;
+      publishShare(result, { token, snapshot, lang, previewUrl });
+    })
+    .catch((error) => {
+      if (!shareIsCurrent({ token, seq, renderSeq })) return;
+      setShareFailure({
+        kind: error instanceof ShareRenderError ? error.kind : "render",
+        token
+      });
+    });
+}
+
+async function openShare(token) {
+  const seq = ++state.shareSeq;
+  ++state.shareRenderSeq;
+  state.shareToken = token;
+  state.shareSnapshot = null;
+  state.shareFailure = null;
+  releaseShareOutput();
+  setShareBusy("share.loading");
+  if (!token) {
+    setShareFailure({ kind: "fetch", token: null });
+    return;
+  }
+  try {
+    const data = await getShare(token);
+    if (
+      state.route?.name !== "share" ||
+      state.shareToken !== token ||
+      state.shareSeq !== seq ||
+      !data?.share ||
+      typeof data.share !== "object"
+    ) {
+      if (state.route?.name === "share" && state.shareToken === token && state.shareSeq === seq) {
+        setShareFailure({ kind: "fetch", token });
+      }
+      return;
+    }
+    state.shareSnapshot = data.share;
+    startShareRender({ token, snapshot: data.share, seq, lang: getLang() });
+  } catch {
+    if (state.route?.name !== "share" || state.shareToken !== token || state.shareSeq !== seq) {
+      return;
+    }
+    setShareFailure({ kind: "fetch", token });
+  }
+}
+
+function retryShare() {
+  if (state.route?.name !== "share") return;
+  if (state.shareSnapshot) {
+    startShareRender({
+      token: state.shareToken,
+      snapshot: state.shareSnapshot,
+      seq: state.shareSeq,
+      lang: getLang()
+    });
+    return;
+  }
+  if (state.shareToken) void openShare(state.shareToken);
+}
+
+function downloadShare(event) {
+  event?.preventDefault();
+  const output = state.shareOutput;
+  if (!output || output.token !== state.shareToken || state.route?.name !== "share") return;
+  const anchor = document.createElement("a");
+  anchor.href = output.url;
+  anchor.download = output.filename;
+  anchor.rel = "noopener";
+  document.body.append(anchor);
+  anchor.click();
+  anchor.remove();
+  showToast(t("share.downloaded"));
+}
+
+function closeShare() {
+  state.shareSeq += 1;
+  state.shareRenderSeq += 1;
+  state.shareToken = null;
+  state.shareSnapshot = null;
+  state.shareFailure = null;
+  releaseShareOutput();
+  if (shareCard) shareCard.setAttribute("aria-busy", "false");
+  if (sharePending) sharePending.hidden = true;
+  if (shareError) shareError.hidden = true;
+  if (shareQrBox) shareQrBox.hidden = true;
+  if (shareSaveHint) shareSaveHint.hidden = true;
+  setShareDownloadState(false, "share.download");
+  if (shareMeta) shareMeta.textContent = "";
 }
 
 function handleBattleError(error, phase = "load") {
@@ -1086,6 +1243,7 @@ function route() {
   if (previous?.name === "loading" && next.name !== "loading") abortLoading();
   if (previous?.name === "battle" && next.name !== "battle") battle?.stop();
   if (previous?.name === "result" && next.name !== "result") state.resultSession = null;
+  if (previous?.name === "share" && next.name !== "share") closeShare();
   for (const view of [homeView, loadingView, battleView, resultView, leaderboardView, shareView, placeholderView]) {
     if (view) view.hidden = true;
   }
@@ -1191,8 +1349,10 @@ function bindEvents() {
       event.preventDefault();
       void shareCurrentResult(target);
     } else if (action === "download-share") {
+      downloadShare(event);
+    } else if (action === "retry-share") {
       event.preventDefault();
-      void downloadShare();
+      retryShare();
     } else if (action === "start-from-board") {
       event.preventDefault();
       startFromBoard();
@@ -1238,7 +1398,14 @@ function bindEvents() {
     if (state.route?.name === "leaderboard" && state.leaderboardData) renderLeaderboard();
     if (state.route?.name === "prompt" && promptDialog?.open) renderPrompt();
     if (entryDialog?.open && state.entryData) renderEntryDetail(state.entryData);
-    if (state.route?.name === "share" && state.shareSnapshot) void renderShareSnapshot();
+    if (state.route?.name === "share" && state.shareSnapshot) {
+      startShareRender({
+        token: state.shareToken,
+        snapshot: state.shareSnapshot,
+        seq: state.shareSeq,
+        lang: getLang()
+      });
+    }
     if (state.route?.name === "loading" && state.loading) setQuip(state.loading);
     if (state.loadingError) {
       if (loadingQuip) loadingQuip.textContent = t("loading.failedTitle");

@@ -9,12 +9,25 @@ import qrcode from "/web/vendor/qrcode.mjs";
 const CARD_WIDTH = 900;
 const CARD_HEIGHT = 1260;
 
+export class ShareRenderError extends Error {
+  constructor(kind, message) {
+    super(message);
+    this.name = "ShareRenderError";
+    this.kind = kind;
+  }
+}
+
 export function shareUrl(token) {
   return new URL(`/#/share/${encodeURIComponent(token)}`, window.location.href).href;
 }
 
 function cssValue(name) {
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+}
+
+function firstFontFamily(stack) {
+  const match = String(stack).match(/^\s*(?:"([^"]+)"|'([^']+)'|([^,]+))/);
+  return (match?.[1] || match?.[2] || match?.[3] || "").trim();
 }
 
 function roundRect(ctx, x, y, width, height, radius) {
@@ -49,37 +62,65 @@ function drawQr(canvas, url) {
       ctx.fillRect((column + quiet) * scale, (row + quiet) * scale, scale, scale);
     }
   }
-  return { modules: count, url };
+  return { modules: count, url, size };
 }
 
 const imageCache = new Map();
 
 async function loadArt(src) {
+  if (typeof src !== "string" || src.trim() === "") {
+    throw new ShareRenderError("art", "artwork URL is missing");
+  }
   if (imageCache.has(src)) return imageCache.get(src);
   const image = new Image();
   image.decoding = "async";
   image.src = src;
-  if (typeof image.decode === "function") await image.decode();
-  else {
-    await new Promise((resolve, reject) => {
-      image.addEventListener("load", resolve, { once: true });
-      image.addEventListener("error", reject, { once: true });
-    });
+  try {
+    if (typeof image.decode === "function") await image.decode();
+    else {
+      await new Promise((resolve, reject) => {
+        image.addEventListener("load", resolve, { once: true });
+        image.addEventListener("error", reject, { once: true });
+      });
+    }
+    if (!image.naturalWidth || !image.naturalHeight) {
+      throw new Error("artwork has no intrinsic size");
+    }
+  } catch {
+    imageCache.delete(src);
+    throw new ShareRenderError("art", "artwork failed to load");
   }
   imageCache.set(src, image);
   return image;
 }
 
-function formatDate(iso, lang) {
-  if (!iso) return "";
+function statsParts(iso, lang) {
   const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return "";
-  return new Intl.DateTimeFormat(lang === "en" ? "en-GB" : "zh-CN", {
+  if (Number.isNaN(date.getTime())) {
+    throw new ShareRenderError("snapshot", "statsAt is not a valid timestamp");
+  }
+  const locale = lang === "en" ? "en-GB" : "zh-CN";
+  const day = new Intl.DateTimeFormat(locale, {
     timeZone: "Asia/Shanghai",
     year: "numeric",
     month: "2-digit",
     day: "2-digit"
   }).format(date);
+  const time = new Intl.DateTimeFormat(locale, {
+    timeZone: "Asia/Shanghai",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23"
+  }).format(date);
+  return { day, time, stamp: `${day} ${time}` };
+}
+
+export function formatStatsAt(iso, lang = "zh") {
+  return statsParts(iso, lang).stamp;
+}
+
+export function formatStatsClock(iso, lang = "zh") {
+  return statsParts(iso, lang).time;
 }
 
 function drawCrown(ctx, x, y, size, color) {
@@ -166,25 +207,12 @@ function drawStar(ctx, x, y, radius, color) {
   ctx.restore();
 }
 
-async function drawArt(ctx, artUrl, x, y, maxWidth, maxHeight, colors, t) {
-  try {
-    const image = await loadArt(artUrl);
-    const scale = Math.min(maxWidth / image.naturalWidth, maxHeight / image.naturalHeight);
-    const width = image.naturalWidth * scale;
-    const height = image.naturalHeight * scale;
-    ctx.drawImage(image, x + (maxWidth - width) / 2, y + maxHeight - height, width, height);
-    return true;
-  } catch {
-    ctx.strokeStyle = colors.line;
-    ctx.setLineDash([10, 8]);
-    ctx.lineWidth = 2;
-    ctx.strokeRect(x, y, maxWidth, maxHeight);
-    ctx.setLineDash([]);
-    ctx.fillStyle = colors.inkSoft;
-    ctx.font = `400 24px ${colors.body}`;
-    ctx.fillText(t("share.artUnavailable"), x + 32, y + 56);
-    return false;
-  }
+async function drawArt(ctx, artUrl, x, y, maxWidth, maxHeight) {
+  const image = await loadArt(artUrl);
+  const scale = Math.min(maxWidth / image.naturalWidth, maxHeight / image.naturalHeight);
+  const width = image.naturalWidth * scale;
+  const height = image.naturalHeight * scale;
+  ctx.drawImage(image, x + (maxWidth - width) / 2, y + maxHeight - height, width, height);
 }
 
 function fitFont(ctx, text, baseSize, maxWidth, family) {
@@ -197,7 +225,109 @@ function fitFont(ctx, text, baseSize, maxWidth, family) {
   return size;
 }
 
+function fontSourceUrl(family) {
+  for (const sheet of document.styleSheets) {
+    let rules;
+    try {
+      rules = sheet.cssRules;
+    } catch {
+      continue;
+    }
+    for (const rule of rules) {
+      if (!rule.style || typeof rule.style.getPropertyValue !== "function") continue;
+      const declared = rule.style.getPropertyValue("font-family").replaceAll(/["']/g, "").trim();
+      if (declared !== family) continue;
+      const src = rule.style.getPropertyValue("src");
+      const match = src.match(/url\(\s*(?:"([^"]+)"|'([^']+)'|([^)]+))\s*\)/);
+      const path = (match?.[1] || match?.[2] || match?.[3] || "").trim();
+      if (!path) continue;
+      try {
+        return new URL(path, sheet.href ?? document.baseURI).href;
+      } catch {
+        return null;
+      }
+    }
+  }
+  return null;
+}
+
+/* A failed @font-face request can leave the CSS FontFace in a permanent error
+   state, so retrying the same snapshot would keep failing even after the
+   network recovers. Fetch the declared woff2 once and register a fresh
+   FontFace under a private family name; the canvas then uses that loaded
+   family for this render and later retries. */
+const RETRY_FAMILY = "Peliarena Hand Retry";
+let retryFaceLoaded = false;
+
+async function loadFontFallback(sampleText) {
+  const retrySpec = `400 84px "${RETRY_FAMILY}"`;
+  if (retryFaceLoaded && document.fonts.check(retrySpec, sampleText)) return true;
+  const family = firstFontFamily(cssValue("--font-hand")) || "serif";
+  const url = fontSourceUrl(family);
+  if (!url) return false;
+  let bytes;
+  try {
+    const response = await fetch(url, { cache: "force-cache", credentials: "same-origin" });
+    if (!response.ok) return false;
+    bytes = await response.arrayBuffer();
+  } catch {
+    return false;
+  }
+  try {
+    const face = new FontFace(RETRY_FAMILY, bytes, { style: "normal", weight: "400" });
+    await face.load();
+    document.fonts.add(face);
+    retryFaceLoaded = true;
+  } catch {
+    return false;
+  }
+  return document.fonts.check(retrySpec, sampleText);
+}
+
+async function ensureHandFont(sampleText) {
+  if (!document.fonts || typeof document.fonts.load !== "function") {
+    throw new ShareRenderError("font", "FontFaceSet is unavailable");
+  }
+  const handStack = cssValue("--font-hand") || "serif";
+  const retryStack = `"${RETRY_FAMILY}", ${handStack}`;
+  const retrySpec = `400 84px "${RETRY_FAMILY}"`;
+  if (retryFaceLoaded && document.fonts.check(retrySpec, sampleText)) return retryStack;
+  await document.fonts.ready;
+  const family = firstFontFamily(handStack) || "serif";
+  const spec = `400 84px "${family.replaceAll('"', '\\"')}"`;
+  let ready = false;
+  try {
+    await document.fonts.load(spec, sampleText);
+    ready = document.fonts.check(spec, sampleText);
+  } catch {
+    ready = false;
+  }
+  if (ready) return handStack;
+  if (await loadFontFallback(sampleText)) return retryStack;
+  throw new ShareRenderError("font", "the hand-drawn font is not ready");
+}
+
+/**
+ * Draw the immutable snapshot into an offscreen canvas. The caller owns the
+ * canvas and only publishes the resulting PNG once this promise resolves.
+ * Font and artwork failures reject instead of drawing a placeholder card.
+ */
 export async function drawShareCanvas(canvas, snapshot, token, { t, lang = "zh" } = {}) {
+  if (!snapshot?.champion) throw new ShareRenderError("snapshot", "snapshot has no champion");
+  if (typeof t !== "function") throw new TypeError("translate function is required");
+  const translate = t;
+  const stats = statsParts(snapshot.statsAt, lang);
+  const hand = await ensureHandFont(
+    [
+      translate("share.cardTitleLine1", {}, lang),
+      translate("share.cardTitleLine2", {}, lang),
+      translate("share.cardTagline", {}, lang),
+      translate("share.roundWins", {}, lang),
+      translate("share.siteRank", {}, lang),
+      translate("share.statsAt", {}, lang)
+    ].join(" ")
+  );
+
   const dpr = Math.min(2, window.devicePixelRatio || 1);
   const width = CARD_WIDTH;
   const height = CARD_HEIGHT;
@@ -206,10 +336,8 @@ export async function drawShareCanvas(canvas, snapshot, token, { t, lang = "zh" 
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("canvas 2d unavailable");
   ctx.scale(dpr, dpr);
-  if (document.fonts?.ready) await document.fonts.ready;
 
   const paper = cssValue("--color-paper") || "#f6fafd";
-  const raised = cssValue("--color-paper-raised") || "#fbfdff";
   const warm = cssValue("--color-paper-warm") || "#fffdf7";
   const ink = cssValue("--color-ink") || "#132c59";
   const inkSoft = cssValue("--color-ink-soft") || "#405a7e";
@@ -218,9 +346,8 @@ export async function drawShareCanvas(canvas, snapshot, token, { t, lang = "zh" 
   const yellow = cssValue("--color-yellow") || "#fecf55";
   const line = cssValue("--color-line") || "#c6d3e3";
   const lineStrong = cssValue("--color-line-strong") || "#8da4c1";
-  const hand = cssValue("--font-hand") || "serif";
   const body = cssValue("--font-body") || "sans-serif";
-  const colors = { paper, raised, warm, ink, inkSoft, inkMuted, blue, yellow, line, lineStrong, hand, body };
+  const colors = { paper, warm, ink, inkSoft, inkMuted, blue, yellow, line, lineStrong, hand, body };
 
   // Page paper behind the slightly rotated card.
   ctx.fillStyle = paper;
@@ -255,23 +382,23 @@ export async function drawShareCanvas(canvas, snapshot, token, { t, lang = "zh" 
   try {
     const logo = await loadArt("/web/assets/hand/logo.webp");
     ctx.drawImage(logo, 72, 66, 184, 55);
-  } catch {
-    ctx.fillStyle = ink;
-    ctx.font = `500 24px ${body}`;
-    ctx.fillText("Peliarena", 76, 103);
+  } catch (error) {
+    throw error instanceof ShareRenderError
+      ? error
+      : new ShareRenderError("art", "logo failed to load");
   }
   ctx.fillStyle = blue;
   ctx.textAlign = "right";
   ctx.font = `400 22px ${hand}`;
-  ctx.fillText(t("share.cardTagline"), width - 76, 104);
+  ctx.fillText(translate("share.cardTagline", {}, lang), width - 76, 104);
   ctx.textAlign = "left";
 
   // Card title: two brush lines plus a yellow sweep, with the bounded crown
   // doodle drawn locally (not a pasted screenshot).
   ctx.fillStyle = ink;
   ctx.font = `400 84px ${hand}`;
-  ctx.fillText(t("share.cardTitleLine1"), 72, 242);
-  const line2 = t("share.cardTitleLine2");
+  ctx.fillText(translate("share.cardTitleLine1", {}, lang), 72, 242);
+  const line2 = translate("share.cardTitleLine2", {}, lang);
   ctx.font = `400 84px ${hand}`;
   ctx.fillText(line2, 72, 336);
   drawCrown(ctx, 72 + ctx.measureText(line2).width + 30, 306, 42, yellow);
@@ -289,24 +416,13 @@ export async function drawShareCanvas(canvas, snapshot, token, { t, lang = "zh" 
   const artY = 376;
   const artWidth = width - 180;
   const artHeight = 520;
-  const artOk = await drawArt(
-    ctx,
-    snapshot.champion.artUrl,
-    artX,
-    artY,
-    artWidth,
-    artHeight,
-    colors,
-    t
-  );
-  if (artOk) {
-    ctx.strokeStyle = yellow;
-    ctx.lineWidth = 7;
-    ctx.beginPath();
-    ctx.moveTo(140, artY + artHeight - 7);
-    ctx.quadraticCurveTo(300, artY + artHeight + 8, 480, artY + artHeight - 3);
-    ctx.stroke();
-  }
+  await drawArt(ctx, snapshot.champion.artUrl, artX, artY, artWidth, artHeight);
+  ctx.strokeStyle = yellow;
+  ctx.lineWidth = 7;
+  ctx.beginPath();
+  ctx.moveTo(140, artY + artHeight - 7);
+  ctx.quadraticCurveTo(300, artY + artHeight + 8, 480, artY + artHeight - 3);
+  ctx.stroke();
 
   // Yellow name ribbon.
   ctx.save();
@@ -331,12 +447,31 @@ export async function drawShareCanvas(canvas, snapshot, token, { t, lang = "zh" 
   ctx.fillText(name, width / 2, 974);
   ctx.textAlign = "left";
 
-  // Three real stats: actual round wins, site rank at creation, stats date.
-  const statsY = 1052;
+  // Three real stats: actual round wins, rank at statistics time and the
+  // server statsAt clock. The rank label says statistics time, not live.
+  const statsY = 1042;
   const columns = [
-    { x: 150, label: t("share.roundWins"), value: String(snapshot.roundWins), color: blue, size: 50 },
-    { x: 450, label: t("share.siteRank"), value: String(snapshot.siteRank), color: ink, size: 50 },
-    { x: 730, label: t("share.statsAt"), value: formatDate(snapshot.statsAt, lang), color: ink, size: 38 }
+    {
+      x: 150,
+      label: translate("share.roundWins", {}, lang),
+      value: String(snapshot.roundWins),
+      color: blue,
+      size: 50
+    },
+    {
+      x: 450,
+      label: translate("share.siteRank", {}, lang),
+      value: String(snapshot.siteRank),
+      color: ink,
+      size: 50
+    },
+    {
+      x: 730,
+      label: translate("share.statsAt", {}, lang),
+      value: stats.time,
+      color: ink,
+      size: 42
+    }
   ];
   ctx.textAlign = "center";
   for (const column of columns) {
@@ -344,69 +479,101 @@ export async function drawShareCanvas(canvas, snapshot, token, { t, lang = "zh" 
     ctx.font = `500 20px ${body}`;
     ctx.fillText(column.label, column.x, statsY);
     ctx.fillStyle = column.color;
-    ctx.font = `400 ${column.size}px ${hand}`;
-    ctx.fillText(column.value, column.x, statsY + 58);
+    const valueSize = fitFont(ctx, column.value, column.size, 240, hand);
+    ctx.font = `400 ${valueSize}px ${hand}`;
+    ctx.fillText(column.value, column.x, statsY + 56);
   }
   ctx.strokeStyle = line;
   ctx.lineWidth = 1.5;
   for (const x of [300, 600]) {
     ctx.beginPath();
     ctx.moveTo(x, statsY - 20);
-    ctx.lineTo(x, statsY + 52);
+    ctx.lineTo(x, statsY + 50);
     ctx.stroke();
   }
   ctx.textAlign = "left";
 
-  // Footer: tagline, wordmark, honest mode note.
+  // Footer: wordmark, immutable version + full server stats time, honest mode
+  // note. statsAt is rendered in Asia/Shanghai and labelled UTC+8 explicitly.
   ctx.strokeStyle = line;
   ctx.lineWidth = 1.5;
   ctx.beginPath();
-  ctx.moveTo(72, 1128);
-  ctx.lineTo(width - 72, 1128);
+  ctx.moveTo(72, 1112);
+  ctx.lineTo(width - 72, 1112);
   ctx.stroke();
   ctx.fillStyle = ink;
   ctx.font = `400 24px ${hand}`;
-  ctx.fillText(t("share.cardTagline"), 74, 1172);
+  ctx.fillText(translate("share.cardTagline", {}, lang), 74, 1148);
   try {
     const logo = await loadArt("/web/assets/hand/logo.webp");
-    ctx.drawImage(logo, width - 246, 1148, 172, 51);
-  } catch {
-    ctx.font = `500 20px ${body}`;
-    ctx.fillText("Peliarena", width - 170, 1176);
+    ctx.drawImage(logo, width - 246, 1124, 172, 51);
+  } catch (error) {
+    throw error instanceof ShareRenderError
+      ? error
+      : new ShareRenderError("art", "logo failed to load");
   }
+  ctx.fillStyle = inkSoft;
+  ctx.font = `400 15px ${body}`;
+  ctx.fillText(
+    translate(
+      "share.cardStamp",
+      {
+        version: snapshot.version?.id ?? "",
+        stamp: stats.stamp
+      },
+      lang
+    ),
+    74,
+    1190
+  );
   ctx.fillStyle = inkMuted;
   ctx.font = `400 15px ${body}`;
   ctx.fillText(
-    snapshot.mode === "demo" ? t("share.demoNote") : t("share.liveNote"),
+    translate(snapshot.mode === "demo" ? "share.demoNote" : "share.liveNote", {}, lang),
     74,
-    1202
+    1210
   );
 
   ctx.restore();
   return { width, height, dpr, qrUrl: shareUrl(token) };
 }
 
+/**
+ * Prepare the complete output for one snapshot: PNG blob + QR canvas + metadata.
+ * The caller must check its own render sequence before publishing these bytes.
+ */
+export async function createShareCard({ snapshot, token, lang = "zh", t } = {}) {
+  const canvas = document.createElement("canvas");
+  const meta = await drawShareCanvas(canvas, snapshot, token, { t, lang });
+  const blob = await new Promise((resolve, reject) => {
+    canvas.toBlob((value) => {
+      if (value) resolve(value);
+      else reject(new Error("PNG encoding failed"));
+    }, "image/png");
+  });
+  const qrCanvas = document.createElement("canvas");
+  drawQr(qrCanvas, meta.qrUrl);
+  return { ...meta, blob, qrCanvas };
+}
+
 export function renderQr(canvas, token) {
   return drawQr(canvas, shareUrl(token));
 }
 
-export async function pngBlob(canvas) {
+/* The server CSP allows `data:` images but not `blob:` images, so the visible
+   long-pressable preview uses the PNG data URL. Downloads still use a cached
+   object URL created from the same finished blob. */
+export function blobToDataUrl(blob) {
   return new Promise((resolve, reject) => {
-    canvas.toBlob((blob) => {
-      if (blob) resolve(blob);
-      else reject(new Error("PNG encoding failed"));
-    }, "image/png");
-  });
-}
-
-export function downloadCanvas(canvas, filename) {
-  return pngBlob(canvas).then((blob) => {
-    const url = URL.createObjectURL(blob);
-    const anchor = document.createElement("a");
-    anchor.href = url;
-    anchor.download = filename;
-    anchor.click();
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-    return blob;
+    const reader = new FileReader();
+    reader.addEventListener(
+      "load",
+      () => resolve(typeof reader.result === "string" ? reader.result : ""),
+      { once: true }
+    );
+    reader.addEventListener("error", () => reject(reader.error ?? new Error("blob read failed")), {
+      once: true
+    });
+    reader.readAsDataURL(blob);
   });
 }
