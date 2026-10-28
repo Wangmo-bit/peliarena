@@ -1,4 +1,4 @@
-# Peliarena 手绘版 · 实机蓝图 v1.1
+# Peliarena 手绘版 · 实机蓝图 v1.2
 
 状态：Lead自查后按Git提交冻结。用户已批准开发；不是上线批准。只在本仓管理，只用一个dev＋Lead。
 
@@ -69,7 +69,7 @@
 
 **P2：持久化PK。** 继续P1中具名模块/样式，加 `server/game.mjs`、`server/store.mjs`、`web/game.mjs`、`web/api.mjs`、`test/game.test.mjs`、`test/api.test.mjs`、`test/store.test.mjs`。v1.1额外明确允许仅为D15兼容补充修改 `data/svg/demo-a.svg`至`demo-h.svg` 与 `test/catalog.test.mjs`；保持元数据demo诚实，源图/其他SVG/旧tests仍禁改。
 
-**P3：结果/榜单/详情/提示词/分享/音乐。** 继续前述文件，加 `server/share.mjs`、`web/share.mjs`、`web/audio.mjs`、`web/assets/audio/wacky-wobblings.ogg`、`test/share.test.mjs`、`test/qr.test.mjs`；可更新依赖锁，但只限本节已批准依赖。
+**P3：结果/榜单/详情/提示词/分享/音乐。** 继续前述文件，加 `server/share.mjs`、`web/share.mjs`、`web/audio.mjs`、`web/assets/audio/wacky-wobblings.ogg`、`test/share.test.mjs`、`test/qr.test.mjs`；可更新依赖锁，但只限本节已批准依赖。v1.2为忠于批准渲染稿，允许复用提取脚本从自有稿中增加最多6张独立固定艺术字资源：`web/assets/hand/result-title.webp`、`ranking-title.webp`、`share-title.webp`、`phone-share-title.webp`、`detail-title.webp`、`prompt-title.webp`。只裁标题字形/小装饰，不能包含表格/按钮/数值/整页截图；H1/H2仍有真实可访问文本，英文用既有手写字体，所有动态姓名/战绩/正文/提示词/控件仍DOM。记录源图/坐标/用途，不为此重新生图或增加依赖；若字体已经贴合则无需强凑6张。
 
 **P4修复**：仅在上述允许域内修Lead裁决的问题。需要新文件/依赖先报，不自由扩区。
 
