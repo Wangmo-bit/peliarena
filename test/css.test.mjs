@@ -134,3 +134,28 @@ test("the gate would catch a raw value or undefined variable in the real stylesh
     "injecting an undefined variable should fail"
   );
 });
+
+test("shared dialog keeps the approved cool paper frame and centred action", async () => {
+  const components = await readFile(path.join(ROOT, "web/styles/components.css"), "utf8");
+  const html = await readFile(path.join(ROOT, "web/index.html"), "utf8");
+  const tokens = TOKENS_CSS;
+
+  assert.match(tokens, /--text-dialog-title:\s*clamp\(1\.6rem, 2\.8vw, 2\.5rem\)/);
+  assert.match(tokens, /--size-dialog-action:\s*22rem/);
+  assert.match(
+    components,
+    /\.dialog__paper\s*\{[\s\S]*?outline:\s*var\(--border-hairline\) solid var\(--color-line-strong\)/
+  );
+  assert.match(
+    components,
+    /\.dialog__paper\s*\{[\s\S]*?background-color:\s*var\(--color-paper-raised\)/
+  );
+  assert.match(components, /\.dialog__title\s*\{[\s\S]*?font-weight:\s*var\(--weight-medium\)/);
+  assert.match(components, /\.dialog__tip\s*\{[\s\S]*?background-color:\s*transparent/);
+  assert.match(components, /\.dialog__actions\s*\{[\s\S]*?justify-content:\s*center/);
+  assert.match(
+    components,
+    /\.dialog__actions \.btn\s*\{[\s\S]*?width:\s*min\(100%, var\(--size-dialog-action\)\)/
+  );
+  assert.doesNotMatch(html, /\bbtn--wide\b/);
+});
