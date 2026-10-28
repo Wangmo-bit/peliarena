@@ -25,6 +25,14 @@ class MetaError extends Error {
   }
 }
 
+class ArtworkLoadError extends Error {
+  constructor(message) {
+    super(message);
+    this.name = "ArtworkLoadError";
+    this.artwork = true;
+  }
+}
+
 const state = {
   meta: null,
   metaStatus: "idle",
@@ -439,8 +447,49 @@ function showLoadingError(error) {
   if (loadingQuip) loadingQuip.textContent = t("loading.failedTitle");
   if (loadingSub) loadingSub.hidden = true;
   if (loadingDots) loadingDots.hidden = true;
-  if (loadingErrorText) loadingErrorText.textContent = t("loading.failed");
+  if (loadingErrorText) {
+    loadingErrorText.textContent = t(error?.artwork ? "loading.artFailed" : "loading.failed");
+  }
   if (loadingError) loadingError.hidden = false;
+}
+
+function preloadArtwork(token) {
+  return new Promise((resolve, reject) => {
+    const image = new Image();
+    image.decoding = "async";
+    let settled = false;
+    const finish = async (failure) => {
+      if (settled) return;
+      settled = true;
+      if (failure) {
+        reject(new ArtworkLoadError("artwork failed to load"));
+        return;
+      }
+      if (!image.complete || image.naturalWidth === 0) {
+        reject(new ArtworkLoadError("artwork has no pixels"));
+        return;
+      }
+      try {
+        if (typeof image.decode === "function") await image.decode();
+      } catch {
+        reject(new ArtworkLoadError("artwork failed to decode"));
+        return;
+      }
+      resolve();
+    };
+    image.addEventListener("load", () => void finish());
+    image.addEventListener("error", () => void finish(new Error("artwork request failed")));
+    image.src = `/api/art/${encodeURIComponent(token)}`;
+    if (image.complete) queueMicrotask(() => void finish());
+  });
+}
+
+async function preloadFirstPair(session) {
+  const pair = session?.pair;
+  if (!pair?.left?.token || !pair?.right?.token) {
+    throw new ArtworkLoadError("session has no first pair");
+  }
+  await Promise.all([preloadArtwork(pair.left.token), preloadArtwork(pair.right.token)]);
 }
 
 async function prepareRound(run) {
@@ -457,6 +506,10 @@ async function prepareRound(run) {
     const session = await createSession(version.id);
     if (!run.active || state.route?.name !== "loading") return;
     if (!session) throw new Error("session was not created");
+    // Keep the playful loading screen up until the first pair can be drawn;
+    // never open an empty PK just to wait for its two images.
+    await preloadFirstPair(session);
+    if (!run.active || state.route?.name !== "loading") return;
     stopLoading(run);
     navigate(`#/battle/${session.id}`, { replace: true });
   } catch (error) {

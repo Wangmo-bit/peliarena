@@ -91,6 +91,7 @@ const messages = {
     "loading.demo": "演示模式 · 正在读取 {entries} 幅自绘示例",
     "loading.demoPending": "演示模式 · 正在读取自绘示例",
     "loading.failed": "准备失败，请检查本地服务后重试。",
+    "loading.artFailed": "作品图片加载失败，请重试当前对局。",
     "loading.failedTitle": "车轮卡住了。",
     "loading.retry": "重试",
     "loading.quips": [
@@ -213,6 +214,7 @@ const messages = {
     "loading.demo": "Demo mode · reading {entries} self-drawn samples",
     "loading.demoPending": "Demo mode · reading self-drawn samples",
     "loading.failed": "Preparation failed. Check the local server and try again.",
+    "loading.artFailed": "The artwork failed to load. Retry the current matchup.",
     "loading.failedTitle": "The wheels got stuck.",
     "loading.retry": "Retry",
     "loading.quips": [
