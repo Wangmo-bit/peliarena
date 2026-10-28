@@ -32,8 +32,8 @@ const MIME = new Map([
 ]);
 
 const STATIC_ROOTS = Object.freeze([
-  Object.freeze({ prefix: "/web/", base: "web" }),
-  Object.freeze({ prefix: "/data/svg/", base: "data/svg" })
+  Object.freeze({ prefix: "/web/", base: "web", scope: "checkout" }),
+  Object.freeze({ prefix: "/data/svg/", base: "data/svg", scope: "data" })
 ]);
 
 const CSP = [
@@ -154,7 +154,30 @@ async function serveFile(res, absolute, { headOnly = false, cache = "no-cache" }
   res.end(body);
 }
 
-async function serveStatic(req, res, pathname, { headOnly = false } = {}) {
+async function serveWithinBase(res, base, relative, { headOnly = false, cache = "no-cache" } = {}) {
+  const resolvedBase = path.resolve(base);
+  const candidate = path.resolve(resolvedBase, relative);
+  if (candidate !== resolvedBase && !candidate.startsWith(resolvedBase + path.sep)) {
+    text(res, 404, "Not found", { headOnly });
+    return;
+  }
+  let realBase;
+  let real;
+  try {
+    realBase = await realpath(resolvedBase);
+    real = await realpath(candidate);
+  } catch {
+    text(res, 404, "Not found", { headOnly });
+    return;
+  }
+  if (real !== realBase && !real.startsWith(realBase + path.sep)) {
+    text(res, 404, "Not found", { headOnly });
+    return;
+  }
+  await serveFile(res, real, { headOnly, cache });
+}
+
+async function serveStatic(req, res, pathname, context, { headOnly = false } = {}) {
   const rootEntry = STATIC_ROOTS.find((entry) => pathname.startsWith(entry.prefix));
   if (!rootEntry) {
     text(res, 404, "Not found", { headOnly });
@@ -165,26 +188,8 @@ async function serveStatic(req, res, pathname, { headOnly = false } = {}) {
     text(res, 404, "Not found", { headOnly });
     return;
   }
-  const base = path.join(ROOT, rootEntry.base);
-  const candidate = path.resolve(base, relative);
-  const resolvedBase = path.resolve(base);
-  if (candidate !== resolvedBase && !candidate.startsWith(resolvedBase + path.sep)) {
-    text(res, 404, "Not found", { headOnly });
-    return;
-  }
-  let real;
-  try {
-    real = await realpath(candidate);
-    const realBase = await realpath(resolvedBase);
-    if (real !== realBase && !real.startsWith(realBase + path.sep)) {
-      text(res, 404, "Not found", { headOnly });
-      return;
-    }
-  } catch {
-    text(res, 404, "Not found", { headOnly });
-    return;
-  }
-  await serveFile(res, real, { headOnly });
+  const baseRoot = rootEntry.scope === "data" ? context.dataRoot : context.checkoutRoot;
+  await serveWithinBase(res, path.join(baseRoot, rootEntry.base), relative, { headOnly });
 }
 
 function readCookie(req, name) {
@@ -311,6 +316,14 @@ function entryArtUrl(entryId) {
   return `/api/entries/${encodeURIComponent(entryId)}/art`;
 }
 
+async function serveEntryArtwork(res, context, entry, { headOnly = false } = {}) {
+  const relative = entry.svgFile.slice("data/svg/".length);
+  await serveWithinBase(res, path.join(context.dataRoot, "data", "svg"), relative, {
+    headOnly,
+    cache: "public, max-age=31536000, immutable"
+  });
+}
+
 const SHANGHAI_OFFSET_MS = 8 * 60 * 60 * 1000;
 
 function shanghaiDayStart(timestamp) {
@@ -364,8 +377,8 @@ function leaderboardView(context, version, nowMs) {
   return {
     entries: current.map((row) => {
       const prior = baselineById.get(row.entryId);
-      const movement =
-        !prior || prior.matches === 0 ? "new" : prior.rank - row.rank;
+      const isNew = !prior || prior.matches === 0;
+      const movement = isNew ? "new" : prior.rank - row.rank;
       return {
         entryId: row.entryId,
         name: row.entry.name,
@@ -382,7 +395,7 @@ function leaderboardView(context, version, nowMs) {
         score: row.score,
         rank: row.rank,
         movement,
-        baselineRank: prior?.rank ?? null
+        baselineRank: isNew ? null : prior.rank
       };
     }),
     baselineDate: shanghaiDayKey(shanghaiDayStart(nowMs)),
@@ -566,10 +579,7 @@ async function handleApi(req, res, pathname, url, context) {
     if (!readOnly) throw new HttpError(405, "method_not_allowed");
     const entry = entryById(context, entryArtMatch[1]);
     if (!entry) throw new HttpError(404, "entry_not_found");
-    await serveFile(res, path.join(ROOT, entry.svgFile), {
-      headOnly,
-      cache: "public, max-age=31536000, immutable"
-    });
+    await serveEntryArtwork(res, context, entry, { headOnly });
     return;
   }
 
@@ -680,10 +690,7 @@ async function handleApi(req, res, pathname, url, context) {
     if (!token) throw new HttpError(404, "art_not_found");
     const entry = entryById(context, token.entry_id);
     if (!entry) throw new HttpError(404, "art_not_found");
-    await serveFile(res, path.join(ROOT, entry.svgFile), {
-      headOnly,
-      cache: "public, max-age=31536000, immutable"
-    });
+    await serveEntryArtwork(res, context, entry, { headOnly });
     return;
   }
 
@@ -796,17 +803,18 @@ async function handle(req, res, context) {
     return;
   }
 
-  await serveStatic(req, res, pathname, { headOnly });
+  await serveStatic(req, res, pathname, context, { headOnly });
 }
 
 export async function createPeliarenaServer({ root = ROOT, catalog = null, store = null } = {}) {
-  const loaded = catalog ?? (await loadCatalog(root));
+  const dataRoot = path.resolve(root);
+  const loaded = catalog ?? (await loadCatalog(dataRoot));
   const ownsStore = !store;
   const sessionStore =
     store ??
     openStore({
       file: path.join(
-        root,
+        dataRoot,
         ".data",
         loaded.mode === "live" ? "peliarena-live.sqlite" : "peliarena.sqlite"
       )
@@ -817,7 +825,9 @@ export async function createPeliarenaServer({ root = ROOT, catalog = null, store
     store: sessionStore,
     meta,
     entriesById: new Map(loaded.entries.map((entry) => [entry.id, entry])),
-    rate: new Map()
+    rate: new Map(),
+    dataRoot,
+    checkoutRoot: ROOT
   });
 
   const server = http.createServer((req, res) => {

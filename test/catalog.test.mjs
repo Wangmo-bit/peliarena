@@ -33,7 +33,7 @@ const VALID_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 80" 
   <circle data-peli-rider="1" cx="40" cy="20" r="8"></circle>
 </svg>`;
 
-function shapeCatalog(count = 3) {
+function shapeCatalog(count = 4) {
   const versions = [
     { id: "v1", prompt: "Draw a pelican riding a bicycle.", createdAt: null },
     { id: "v2", prompt: "Draw a pelican riding a bicycle, second take.", createdAt: "2026-10-28T00:00:00.000Z" }
@@ -70,6 +70,31 @@ async function expectCatalogRejects(fn, pattern) {
     assert.match(error.message, pattern);
     return true;
   });
+}
+
+function liveCatalog({ config } = {}) {
+  const data = {
+    mode: "live",
+    versions: [{ id: "v1", prompt: "A real prompt" }],
+    entries: [
+      {
+        id: "model-a",
+        versionId: "v1",
+        name: "Real Model A",
+        kind: "model-generated",
+        svgFile: "data/svg/model-a.svg"
+      },
+      {
+        id: "model-b",
+        versionId: "v1",
+        name: "Real Model B",
+        kind: "model-generated",
+        svgFile: "data/svg/model-b.svg"
+      }
+    ]
+  };
+  if (config !== undefined) data.config = config;
+  return data;
 }
 
 test("committed catalogue is a labelled 8-entry demo with derived counts", async () => {
@@ -139,22 +164,160 @@ test("catalogue shape rejects invented, duplicate and malformed metadata", () =>
   ];
 
   for (const [label, mutate, pattern] of cases) {
-    const data = shapeCatalog(3);
+    const data = shapeCatalog(4);
     mutate(data);
     expectCatalogError(() => validateCatalogShape(data), pattern);
   }
 
-  const valid = validateCatalogShape(shapeCatalog(3));
-  assert.equal(valid.counts.entries, 3);
-  assert.equal(valid.counts.matchesPerRound, 2);
+  const valid = validateCatalogShape(shapeCatalog(4));
+  assert.equal(valid.counts.entries, 4);
+  assert.equal(valid.counts.matchesPerRound, 3);
   assert.equal(valid.entries[0].provider, null);
 
-  const crossVersion = shapeCatalog(3);
+  const crossVersion = shapeCatalog(4);
   crossVersion.entries[1].name = crossVersion.entries[0].name;
   const sharedName = validateCatalogShape(crossVersion);
   assert.equal(sharedName.entries[1].name, crossVersion.entries[0].name);
   const meta = buildMeta(sharedName);
   assert.deepEqual(meta.counts, { entries: 2, matchesPerRound: 1 });
+});
+
+test("every published catalogue version needs at least two entries", () => {
+  const underfilled = shapeCatalog(4);
+  underfilled.entries = underfilled.entries.filter(
+    (entry) => entry.versionId === "v1" || entry.id === "demo-b"
+  );
+  expectCatalogError(
+    () => validateCatalogShape(underfilled),
+    /version v2 must have at least two entries/
+  );
+
+  const emptyVersion = shapeCatalog(4);
+  emptyVersion.entries = emptyVersion.entries.filter((entry) => entry.versionId === "v1");
+  expectCatalogError(
+    () => validateCatalogShape(emptyVersion),
+    /version v2 must have at least two entries/
+  );
+});
+
+test("live optional metadata normalizes absent fields but keeps zero and rejects bad values", () => {
+  const shape = validateCatalogShape(liveCatalog());
+  for (const entry of shape.entries) {
+    assert.equal(entry.provider, null);
+    assert.equal(entry.harness, null);
+    assert.equal(entry.harnessVersion, null);
+    assert.equal(entry.generatedAt, null);
+    assert.equal(entry.durationMs, null);
+  }
+  assert.equal(shape.versions[0].createdAt, null);
+
+  const withZero = liveCatalog();
+  withZero.entries[0].durationMs = 0;
+  withZero.entries[0].generatedAt = "2026-10-28T12:00:00.000Z";
+  const zero = validateCatalogShape(withZero);
+  assert.equal(zero.entries[0].durationMs, 0);
+  assert.equal(zero.entries[0].generatedAt, "2026-10-28T12:00:00.000Z");
+
+  const demo = shapeCatalog(4);
+  for (const entry of demo.entries) {
+    delete entry.provider;
+    delete entry.harness;
+    delete entry.harnessVersion;
+    delete entry.generatedAt;
+    delete entry.durationMs;
+  }
+  const demoNames = validateCatalogShape(demo);
+  assert.ok(demoNames.entries.every((entry) => entry.provider === null && entry.durationMs === null));
+
+  const invalid = [
+    ["string duration", (data) => { data.entries[0].durationMs = "0"; }, /durationMs must be/],
+    ["negative duration", (data) => { data.entries[0].durationMs = -1; }, /durationMs must be/],
+    ["fractional duration", (data) => { data.entries[0].durationMs = 1.5; }, /durationMs must be/],
+    ["numeric date", (data) => { data.entries[0].generatedAt = 0; }, /ISO date string/],
+    ["non-date string", (data) => { data.entries[0].generatedAt = "0"; }, /ISO date string/],
+    ["impossible date", (data) => { data.entries[0].generatedAt = "2026-02-30"; }, /ISO date string/],
+    ["bad version date", (data) => { data.versions[0].createdAt = "2026-13-01"; }, /ISO date string/],
+    ["numeric provider", (data) => { data.entries[0].provider = 7; }, /string or null/],
+    ["boolean harness", (data) => { data.entries[0].harness = false; }, /string or null/]
+  ];
+  for (const [label, mutate, pattern] of invalid) {
+    const data = liveCatalog();
+    mutate(data);
+    expectCatalogError(() => validateCatalogShape(data), pattern);
+  }
+});
+
+test("music config keeps built-in attribution only for an omitted item", () => {
+  const omitted = buildMeta(validateCatalogShape(liveCatalog()));
+  assert.equal(omitted.config.music.status, "ready");
+  assert.equal(omitted.config.music.src, "/web/assets/audio/wacky-wobblings.ogg");
+  assert.equal(omitted.config.music.artist, "Fupi");
+  assert.equal(omitted.config.music.title, "Wacky Wobblings");
+  assert.equal(omitted.config.music.license, "CC0");
+  assert.equal(omitted.config.music.source, "https://opengameart.org/content/wacky-wobblings");
+
+  const nullMusic = liveCatalog({ config: { music: null } });
+  const nullMeta = buildMeta(validateCatalogShape(nullMusic));
+  assert.equal(nullMeta.config.music.artist, "Fupi");
+
+  const emptyMusic = liveCatalog({ config: { music: {} } });
+  const empty = buildMeta(validateCatalogShape(emptyMusic));
+  assert.equal(empty.config.music.status, "planned");
+  assert.equal(empty.config.music.src, null);
+  assert.equal(empty.config.music.title, null);
+
+  const missingStatus = liveCatalog({
+    config: { music: { src: "/web/assets/audio/custom.ogg" } }
+  });
+  const planned = buildMeta(validateCatalogShape(missingStatus));
+  assert.equal(planned.config.music.status, "planned");
+  assert.equal(planned.config.music.src, "/web/assets/audio/custom.ogg");
+
+  const emptySrc = liveCatalog({ config: { music: { status: "ready", src: "" } } });
+  const emptySrcMeta = buildMeta(validateCatalogShape(emptySrc));
+  assert.equal(emptySrcMeta.config.music.src, null);
+
+  const custom = liveCatalog({
+    config: {
+      music: {
+        status: "ready",
+        src: "/web/assets/audio/custom.ogg",
+        source: "https://example.test/licence"
+      }
+    }
+  });
+  const customMeta = buildMeta(validateCatalogShape(custom));
+  assert.equal(customMeta.config.music.src, "/web/assets/audio/custom.ogg");
+  assert.equal(customMeta.config.music.title, null);
+  assert.equal(customMeta.config.music.artist, null);
+  assert.equal(customMeta.config.music.license, null);
+  assert.equal(customMeta.config.music.source, "https://example.test/licence");
+
+  const sameTrack = liveCatalog({
+    config: {
+      music: { status: "ready", src: "/web/assets/audio/wacky-wobblings.ogg" }
+    }
+  });
+  const sameTrackMeta = buildMeta(validateCatalogShape(sameTrack));
+  assert.equal(sameTrackMeta.config.music.artist, null, "a custom item must not borrow Fupi");
+  assert.equal(sameTrackMeta.config.music.title, null);
+  assert.equal(sameTrackMeta.config.music.license, null);
+
+  for (const src of [
+    "https://example.test/audio.ogg",
+    "http://example.test/audio.ogg",
+    "//example.test/audio.ogg",
+    "web/assets/audio/custom.ogg",
+    String.raw`\example.test\audio.ogg`,
+    String.raw`/web/assets/audio\custom.ogg`,
+    "javascript:alert(1)"
+  ]) {
+    const data = liveCatalog({ config: { music: { status: "ready", src } } });
+    expectCatalogError(() => validateCatalogShape(data), /site-absolute path/);
+  }
+
+  const badType = liveCatalog({ config: { music: { status: "ready", src: 7 } } });
+  expectCatalogError(() => validateCatalogShape(badType), /string or null/);
 });
 
 test("catalogue rejects SVGs with scripts, external refs or a fake canvas", () => {
@@ -209,12 +372,181 @@ test("catalogue rejects SVGs with scripts, external refs or a fake canvas", () =
   assert.doesNotThrow(() => validateSvg(live, "live.svg"));
 });
 
+test("SVG XML gate accepts real prologs and rejects disguised references and backgrounds", () => {
+  const prologDemo = `\uFEFF<?xml version="1.0" encoding="UTF-8"?>
+<!-- this comment must not satisfy any marker or animation check -->
+<!DOCTYPE svg>
+<svg xmlns='http://www.w3.org/2000/svg' xmlns:xlink='http://www.w3.org/1999/xlink'
+     viewBox='0 0 120 80' style='background: transparent'>
+  <style><![CDATA[
+    @keyframes spin { to { transform: rotate(360deg); } }
+    [data-peli-wheel] { animation: spin 2s linear infinite; }
+    @media (prefers-reduced-motion: reduce) { * { animation: none; } }
+  ]]></style>
+  <rect width='100%' height='100%' fill='none'/>
+  <circle data-peli-wheel='1' data-peli-spokes='1' cx='40' cy='55' r='16'/>
+  <path id='leg' data-peli-leg='1' d='M40 32 L44 48 L40 58'/>
+  <use xlink:href='#leg'/>
+</svg>`;
+  const checked = validateSvg(prologDemo, "prolog-demo.svg", { demo: true });
+  assert.equal(checked.bytes, Buffer.byteLength(prologDemo, "utf8"));
+  assert.deepEqual(checked.viewBox, { x: 0, y: 0, width: 120, height: 80 });
+
+  const transparentCanvas = VALID_SVG
+    .replace("<svg ", '<svg style="background: transparent" ')
+    .replace("</svg>", '<rect width="100%" height="100%" fill="none"></rect></svg>');
+  assert.doesNotThrow(() => validateSvg(transparentCanvas, "transparent.svg", { demo: true }));
+
+  const withTail = (tail) => VALID_SVG.replace("</svg>", `${tail}</svg>`);
+  const xlinkRoot = VALID_SVG.replace(
+    "<svg ",
+    '<svg xmlns:xlink="http://www.w3.org/1999/xlink" '
+  );
+  const invalid = [
+    [
+      "external SYSTEM DTD",
+      `<!DOCTYPE svg SYSTEM "https://example.test/svg.dtd">${VALID_SVG}`,
+      /external DTD or internal subset/
+    ],
+    [
+      "external PUBLIC DTD",
+      `<!DOCTYPE svg PUBLIC "-//Example//EN" "https://example.test/svg.dtd">${VALID_SVG}`,
+      /external DTD or internal subset/
+    ],
+    [
+      "internal subset",
+      `<!DOCTYPE svg [<!ELEMENT svg ANY>]>${VALID_SVG}`,
+      /external DTD or internal subset/
+    ],
+    [
+      "entity declaration",
+      `<!DOCTYPE svg [<!ENTITY x "y">]>${VALID_SVG}`,
+      /declare entities/
+    ],
+    [
+      "unquoted attribute",
+      VALID_SVG.replace('viewBox="0 0 120 80"', "viewBox=0 0 120 80"),
+      /not valid XML/
+    ],
+    [
+      "commented fake animation",
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 80">
+        <style>/* @keyframes spin { to { opacity: .2 } }
+          [data-peli-wheel] { animation: spin 2s infinite; } */
+          @media (prefers-reduced-motion: reduce) { * { animation: none; } }
+        </style>
+        <circle data-peli-wheel="1" data-peli-spokes="1" cx="4" cy="5" r="2"/>
+        <path data-peli-leg="1" d="M0 0"/>
+      </svg>`,
+      /CSS or native SVG animation/
+    ],
+    [
+      "commented fake reduced motion",
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 80">
+        <style>@keyframes spin { to { opacity: .2 } }
+          [data-peli-wheel] { animation: spin 2s infinite; }
+          /* @media (prefers-reduced-motion: reduce) { * { animation: none; } } */
+        </style>
+        <circle data-peli-wheel="1" data-peli-spokes="1" cx="4" cy="5" r="2"/>
+        <path data-peli-leg="1" d="M0 0"/>
+      </svg>`,
+      /prefers-reduced-motion/
+    ],
+    [
+      "commented fake wheel marker",
+      VALID_SVG
+        .replace('data-peli-wheel="1" data-peli-spokes="1"', "")
+        .replace("<circle ", '<!-- data-peli-wheel="1" data-peli-spokes="1" --><circle '),
+      /rotating wheel/
+    ],
+    [
+      "animation only inside reduced motion",
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 80">
+        <style>@keyframes spin { to { opacity: .2 } }
+          @media (prefers-reduced-motion: reduce) {
+            [data-peli-wheel] { animation: spin 2s infinite; }
+          }
+        </style>
+        <circle data-peli-wheel="1" data-peli-spokes="1" cx="4" cy="5" r="2"/>
+        <path data-peli-leg="1" d="M0 0"/>
+      </svg>`,
+      /CSS or native SVG animation/
+    ],
+    ["single-quoted external href", withTail("<use href='https://example.test/x.svg'></use>"), /internal fragment/],
+    ["double-quoted external href", withTail('<use href="https://example.test/x.svg"></use>'), /internal fragment/],
+    [
+      "entity-decoded external href",
+      withTail('<use href="&#x68;ttps://example.test/x.svg"></use>'),
+      /internal fragment/
+    ],
+    [
+      "external xlink href",
+      xlinkRoot.replace("</svg>", '<use xlink:href="//example.test/x.svg"></use></svg>'),
+      /internal fragment/
+    ],
+    [
+      "SMIL href animation",
+      withTail('<animate attributeName="href" to="https://example.test/x.svg"/>'),
+      /animate href/
+    ],
+    [
+      "SMIL xlink href animation",
+      withTail('<set attributeName="xlink:href" to="#leg"/>'),
+      /animate href/
+    ],
+    [
+      "single-quoted CSS url",
+      withTail(`<rect fill="url('https://example.test/x.svg')"></rect>`),
+      /external resources/
+    ],
+    [
+      "unquoted protocol-relative CSS url",
+      withTail('<rect fill="url(//example.test/x.svg)"></rect>'),
+      /external resources/
+    ],
+    [
+      "SMIL external values",
+      withTail('<animate attributeName="fill" values="red;url(https://example.test/x)"/>'),
+      /external resources/
+    ],
+    [
+      "percentage white canvas",
+      withTail('<rect width="100%" height="100%" fill="#fff"></rect>'),
+      /full-canvas background/
+    ],
+    [
+      "numeric white canvas",
+      withTail('<rect width="120" height="80" fill="white"></rect>'),
+      /full-canvas background/
+    ],
+    [
+      "default black canvas",
+      withTail('<rect width="100%" height="100%"></rect>'),
+      /full-canvas background/
+    ],
+    [
+      "root inline background",
+      VALID_SVG.replace("<svg ", '<svg style="background: #fff" '),
+      /full-canvas background/
+    ],
+    [
+      "root background attribute",
+      VALID_SVG.replace("<svg ", '<svg background="#fff" '),
+      /full-canvas background/
+    ]
+  ];
+
+  for (const [label, text, pattern] of invalid) {
+    expectCatalogError(() => validateSvg(text, label, { demo: true }), pattern);
+  }
+});
+
 test("loadCatalog checks the real SVG files and refuses unreferenced artwork", async (t) => {
   const root = await mkdtemp(path.join(tmpdir(), "peliarena-catalog-"));
   t.after(() => rm(root, { recursive: true, force: true }));
   await mkdir(path.join(root, "data", "svg"), { recursive: true });
 
-  const data = shapeCatalog(3);
+  const data = shapeCatalog(4);
   const writeSvg = () => writeFile(path.join(root, data.entries[0].svgFile), VALID_SVG);
   const writeAllSvg = async () => {
     for (const entry of data.entries) {
@@ -226,8 +558,8 @@ test("loadCatalog checks the real SVG files and refuses unreferenced artwork", a
   await writeAllSvg();
 
   const loaded = await loadCatalog(root);
-  assert.equal(loaded.counts.entries, 3);
-  assert.equal(loaded.counts.matchesPerRound, 2);
+  assert.equal(loaded.counts.entries, 4);
+  assert.equal(loaded.counts.matchesPerRound, 3);
   for (const entry of loaded.entries) assert.ok(loaded.svgSizes[entry.id] > 0);
 
   await rm(path.join(root, data.entries[0].svgFile));
@@ -236,6 +568,17 @@ test("loadCatalog checks the real SVG files and refuses unreferenced artwork", a
   await writeSvg();
   await writeFile(path.join(root, "data", "svg", "demo-z.svg"), VALID_SVG);
   await expectCatalogRejects(() => loadCatalog(root), /unreferenced demo SVG/);
+
+  await rm(path.join(root, "data", "svg", "demo-z.svg"));
+  const underfilled = shapeCatalog(4);
+  underfilled.entries = underfilled.entries.filter(
+    (entry) => entry.versionId === "v1" || entry.id === "demo-b"
+  );
+  await writeFile(path.join(root, "data", "catalog.json"), JSON.stringify(underfilled));
+  await expectCatalogRejects(
+    () => loadCatalog(root),
+    /version v2 must have at least two entries/
+  );
 
   await writeFile(path.join(root, "data", "catalog.json"), "{ not json");
   await expectCatalogRejects(() => loadCatalog(root), /not valid JSON/);
@@ -291,6 +634,11 @@ test("SVG artwork gets an inline-style CSP without weakening the page CSP", asyn
   ]);
   assert.equal(svgResponse.status, 200);
   assert.equal(pageResponse.status, 200);
+  assert.deepEqual(
+    Buffer.from(await svgResponse.arrayBuffer()),
+    await readFile(path.join(ROOT, "data/svg/demo-a.svg")),
+    "the SVG gate must not rewrite served artwork bytes"
+  );
 
   const svgCsp = svgResponse.headers.get("content-security-policy") ?? "";
   assert.match(svgCsp, /style-src 'unsafe-inline'/, "SVG needs its own animation CSS");
@@ -350,7 +698,7 @@ test("live catalog accepts real metadata and does not require demo SVG markers",
     "live.svg"
   ));
 
-  const demoAsLive = shapeCatalog(3);
+  const demoAsLive = shapeCatalog(4);
   demoAsLive.mode = "live";
   expectCatalogError(() => validateCatalogShape(demoAsLive), /must be model-generated/);
 
