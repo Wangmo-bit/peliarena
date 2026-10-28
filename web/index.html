@@ -135,6 +135,10 @@
           </p>
           <progress class="battle__progress" id="battle-progress" max="1" value="0" aria-label="已选次数">0</progress>
           <p class="battle__instruction" data-i18n="battle.instruction">选出你觉得画得更好的鹈鹕</p>
+          <button class="link-quiet battle__exit" type="button" data-action="exit-battle">
+            <svg class="icon icon--sm" aria-hidden="true"><use href="/web/assets/hand/icons.svg#icon-arrow-left"></use></svg>
+            <span data-i18n="battle.exit">退出</span>
+          </button>
         </div>
 
         <div class="arena" id="battle-arena">
@@ -179,10 +183,17 @@
         <div class="battle__footer">
           <p class="battle__hint" data-i18n="battle.keep">赢家原位留下，新选手自动补位。</p>
           <p class="battle__status" id="battle-status" role="status" aria-live="polite"></p>
-          <button class="link-quiet battle__exit" type="button" data-action="exit-battle">
-            <svg class="icon icon--sm" aria-hidden="true"><use href="/web/assets/hand/icons.svg#icon-arrow-left"></use></svg>
-            <span data-i18n="battle.exit">退出</span>
+          <button class="btn btn--secondary battle__retry" id="battle-art-retry" type="button" hidden>
+            <svg class="icon icon--sm" aria-hidden="true"><use href="/web/assets/hand/icons.svg#icon-retry"></use></svg>
+            <span data-i18n="battle.retry">重试</span>
           </button>
+          <div class="battle__queue" aria-hidden="true">
+            <svg class="queue__rider"><use href="/web/assets/hand/icons.svg#icon-rider"></use></svg>
+            <svg class="queue__rider"><use href="/web/assets/hand/icons.svg#icon-rider"></use></svg>
+            <svg class="queue__rider"><use href="/web/assets/hand/icons.svg#icon-rider"></use></svg>
+            <svg class="queue__rider"><use href="/web/assets/hand/icons.svg#icon-rider"></use></svg>
+            <span class="queue__dots">···</span>
+          </div>
         </div>
       </section>
 

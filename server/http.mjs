@@ -394,8 +394,8 @@ async function handleApi(req, res, pathname, url, context) {
     if (entries.length < 2) throw new HttpError(400, "insufficient_entries");
 
     const deviceId = ensureDevice(req, res, context);
-    const active = context.store.getActiveSnapshot(deviceId);
-    if (active && active.versionId === version.id) {
+    const active = context.store.getActiveSnapshot(deviceId, version.id);
+    if (active) {
       json(res, 200, { session: sessionDto(active, context), resumed: true });
       return;
     }
@@ -495,7 +495,10 @@ async function handleApi(req, res, pathname, url, context) {
           left.entryId.localeCompare(right.entryId)
       )
       .map(({ entryId: _entryId, ...entry }, index) => ({ ...entry, rank: index + 1 }));
-    const updatedAt = rows.reduce((latest, row) => (row.updatedAt > latest ? row.updatedAt : latest), null);
+    let updatedAt = null;
+    for (const row of rows) {
+      if (updatedAt === null || row.updatedAt > updatedAt) updatedAt = row.updatedAt;
+    }
     json(
       res,
       200,
@@ -554,7 +557,7 @@ async function handle(req, res, context) {
       {
         ok: true,
         mode: context.catalog.mode,
-        entries: context.catalog.counts.entries
+        entries: context.meta.counts.entries
       },
       { headOnly }
     );

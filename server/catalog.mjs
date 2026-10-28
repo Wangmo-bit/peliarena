@@ -164,7 +164,7 @@ export function validateCatalogShape(data) {
   });
 
   const entryIds = new Set();
-  const names = new Set();
+  const namesByVersion = new Map();
   const svgFiles = new Set();
   const entries = data.entries.map((entry, index) => {
     if (!isPlainObject(entry)) throw new CatalogError(`entries[${index}] must be an object`);
@@ -176,8 +176,12 @@ export function validateCatalogShape(data) {
     if (!/^Demo Sample [A-Z]$/.test(name)) {
       throw new CatalogError(`entries[${index}].name must be a clear demo label`);
     }
-    if (names.has(name)) throw new CatalogError(`duplicate entry name: ${name}`);
-    names.add(name);
+    const versionNames = namesByVersion.get(entry.versionId) ?? new Set();
+    if (versionNames.has(name)) {
+      throw new CatalogError(`duplicate entry name in version ${entry.versionId}: ${name}`);
+    }
+    versionNames.add(name);
+    namesByVersion.set(entry.versionId, versionNames);
     if (entry.kind !== "self-drawn-demo") {
       throw new CatalogError(`entries[${index}].kind must be self-drawn-demo`);
     }
@@ -271,10 +275,17 @@ export async function loadCatalog(root) {
 }
 
 export function buildMeta(catalog) {
+  const defaultVersion = catalog.versions[0];
+  const defaultEntries = catalog.entries.filter(
+    (entry) => entry.versionId === defaultVersion?.id
+  );
   return {
     mode: catalog.mode,
     versions: catalog.versions.map(({ id, prompt, createdAt }) => ({ id, prompt, createdAt })),
-    counts: { ...catalog.counts },
+    counts: {
+      entries: defaultEntries.length,
+      matchesPerRound: Math.max(0, defaultEntries.length - 1)
+    },
     config: {
       contactEmail: null,
       banner: null,

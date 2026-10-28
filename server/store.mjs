@@ -58,6 +58,9 @@ function schema(db) {
     CREATE INDEX IF NOT EXISTS sessions_device_idx
       ON sessions(device_id, status, updated_at DESC);
 
+    CREATE UNIQUE INDEX IF NOT EXISTS sessions_active_device_version
+      ON sessions(device_id, version_id) WHERE status = 'active';
+
     CREATE TABLE IF NOT EXISTS session_queue (
       session_id TEXT NOT NULL REFERENCES sessions(id),
       position INTEGER NOT NULL,
@@ -148,14 +151,22 @@ export function openStore({ file, now = () => Date.now(), random = randomUnit } 
       return Boolean(db.prepare("SELECT id FROM devices WHERE id = ?").get(deviceId));
     },
 
-    getActiveSessionId(deviceId) {
+    getActiveSessionId(deviceId, versionId = null) {
       if (typeof deviceId !== "string" || !DEVICE_RE.test(deviceId)) return null;
-      const row = db
-        .prepare(
-          "SELECT id FROM sessions WHERE device_id = ? AND status = 'active' " +
-            "ORDER BY updated_at DESC, created_at DESC LIMIT 1"
-        )
-        .get(deviceId);
+      const row =
+        typeof versionId === "string" && versionId.trim() !== ""
+          ? db
+              .prepare(
+                "SELECT id FROM sessions WHERE device_id = ? AND version_id = ? " +
+                  "AND status = 'active' ORDER BY updated_at DESC, created_at DESC LIMIT 1"
+              )
+              .get(deviceId, versionId)
+          : db
+              .prepare(
+                "SELECT id FROM sessions WHERE device_id = ? AND status = 'active' " +
+                  "ORDER BY updated_at DESC, created_at DESC LIMIT 1"
+              )
+              .get(deviceId);
       return row?.id ?? null;
     },
 
@@ -167,6 +178,8 @@ export function openStore({ file, now = () => Date.now(), random = randomUnit } 
       if (!db.prepare("SELECT id FROM devices WHERE id = ?").get(deviceId)) {
         throw new StoreError("device_not_found", "device does not exist", { status: 404 });
       }
+      const activeId = this.getActiveSessionId(deviceId, versionId);
+      if (activeId) return this.getSessionSnapshot(activeId);
       const plan = makePlan(entries, random);
       const createdAt = now();
       const sessionId = createId("s_");
@@ -293,8 +306,8 @@ export function openStore({ file, now = () => Date.now(), random = randomUnit } 
       });
     },
 
-    getActiveSnapshot(deviceId) {
-      const sessionId = this.getActiveSessionId(deviceId);
+    getActiveSnapshot(deviceId, versionId = null) {
+      const sessionId = this.getActiveSessionId(deviceId, versionId);
       return sessionId ? this.getSessionSnapshot(sessionId) : null;
     },
 

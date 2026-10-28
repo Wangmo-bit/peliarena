@@ -150,8 +150,9 @@
   --size-rule-icon-phone: 1.75rem;
   --size-progress-height: 1.125rem;
   --size-battle-stage: 26rem;
-  --size-battle-stage-phone: 14rem;
+  --size-battle-stage-phone: clamp(14rem, 42svh, 23rem);
   --size-reveal-width: 14rem;
+  --size-battle-vote: 24rem;
   --size-header-height: 6rem;
   --size-header-height-phone: 3.5rem;
   --size-content-max: 80rem;

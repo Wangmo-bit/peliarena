@@ -121,7 +121,7 @@ test("catalogue shape rejects invented, duplicate and malformed metadata", () =>
     ["blank prompt", (data) => { data.versions[0].prompt = "   "; }, /prompt must be a non-empty string/],
     ["bad version date", (data) => { data.versions[0].createdAt = "not-a-date"; }, /ISO date string/],
     ["duplicate entry id", (data) => { data.entries[1].id = data.entries[0].id; }, /duplicate entry id/],
-    ["duplicate entry name", (data) => { data.entries[1].name = data.entries[0].name; }, /duplicate entry name/],
+    ["duplicate entry name in a version", (data) => { data.entries[2].name = data.entries[0].name; }, /duplicate entry name/],
     ["duplicate SVG file", (data) => { data.entries[1].svgFile = data.entries[0].svgFile; }, /duplicate svg file/],
     ["non-demo entry name", (data) => { data.entries[0].name = "Real Model A"; }, /clear demo label/],
     ["non-demo kind", (data) => { data.entries[0].kind = "model-output"; }, /self-drawn-demo/],
@@ -146,6 +146,13 @@ test("catalogue shape rejects invented, duplicate and malformed metadata", () =>
   assert.equal(valid.counts.entries, 3);
   assert.equal(valid.counts.matchesPerRound, 2);
   assert.equal(valid.entries[0].provider, null);
+
+  const crossVersion = shapeCatalog(3);
+  crossVersion.entries[1].name = crossVersion.entries[0].name;
+  const sharedName = validateCatalogShape(crossVersion);
+  assert.equal(sharedName.entries[1].name, crossVersion.entries[0].name);
+  const meta = buildMeta(sharedName);
+  assert.deepEqual(meta.counts, { entries: 2, matchesPerRound: 1 });
 });
 
 test("catalogue rejects SVGs with scripts, external refs or a fake canvas", () => {

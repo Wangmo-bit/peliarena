@@ -5,11 +5,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import path from "node:path";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { createPeliarenaServer } from "../server/http.mjs";
-import { loadCatalog } from "../server/catalog.mjs";
+import { loadCatalog, validateCatalogShape } from "../server/catalog.mjs";
 import { openStore } from "../server/store.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -249,6 +249,8 @@ test("real HTTP/SQLite round: cookie ownership, votes, recovery and restart", as
     "cumulative leaderboard scores must balance"
   );
   assert.ok(leaderboard.data.entries.some((entry) => entry.wins > 0));
+  assert.equal(typeof leaderboard.data.updatedAt, "string");
+  assert.match(leaderboard.data.updatedAt, /^\d{4}-\d{2}-\d{2}T/);
   assert.deepEqual(scoreSnapshot(leaderboard.data), scoreSnapshot(await first.request("/api/leaderboard?version=v1").then((r) => r.data)));
   assert.ok(leaderboardAfterFirst);
 
@@ -315,4 +317,73 @@ test("real HTTP/SQLite round: cookie ownership, votes, recovery and restart", as
     ),
     0
   );
+});
+
+
+test("HTTP resumes the active round per device+version and meta describes the default version", async (t) => {
+  const raw = JSON.parse(await readFile(path.join(ROOT, "data", "catalog.json"), "utf8"));
+  raw.versions.push({ ...raw.versions[0], id: "v2", prompt: `${raw.versions[0].prompt} (v2 test)` });
+  raw.entries.forEach((entry, index) => {
+    if (index >= 4) entry.versionId = "v2";
+  });
+  const catalog = validateCatalogShape(raw);
+  assert.equal(catalog.entries.length, 8);
+
+  const dir = await mkdtemp(path.join(tmpdir(), "peliarena-versions-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const store = openStore({ file: path.join(dir, "versions.sqlite") });
+  const server = await createPeliarenaServer({ root: ROOT, catalog, store });
+  const port = await listen(server);
+  const base = `http://127.0.0.1:${port}`;
+  const client = makeClient(base);
+  t.after(async () => {
+    await closeServer(server).catch(() => {});
+    try {
+      store.close();
+    } catch {
+      /* already closed */
+    }
+  });
+
+  let first = await client.request("/api/session", { method: "POST", body: { versionId: "v1" } });
+  assert.equal(first.response.status, 200);
+  assert.equal(first.data.session.progress.total, 3);
+  assert.equal(first.data.session.progress.votes, 0);
+  const v1SessionId = first.data.session.id;
+  let voted = await client.request(`/api/sessions/${v1SessionId}/vote`, {
+    method: "POST",
+    body: { matchId: first.data.session.pair.matchId, winnerSide: 0 }
+  });
+  assert.equal(voted.response.status, 200);
+  assert.equal(voted.data.session.progress.votes, 1);
+
+  const second = await client.request("/api/session", { method: "POST", body: { versionId: "v2" } });
+  assert.equal(second.response.status, 200);
+  assert.equal(second.data.session.progress.total, 3);
+  assert.notEqual(second.data.session.id, v1SessionId);
+  voted = await client.request(`/api/sessions/${second.data.session.id}/vote`, {
+    method: "POST",
+    body: { matchId: second.data.session.pair.matchId, winnerSide: 0 }
+  });
+  assert.equal(voted.response.status, 200);
+
+  const resumed = await client.request("/api/session", {
+    method: "POST",
+    body: { versionId: "v1" }
+  });
+  assert.equal(resumed.response.status, 200);
+  assert.equal(resumed.data.session.id, v1SessionId);
+  assert.equal(resumed.data.session.progress.votes, 1);
+
+  const meta = await client.request("/api/meta");
+  assert.deepEqual(meta.data.counts, { entries: 4, matchesPerRound: 3 });
+  const board1 = await client.request("/api/leaderboard?version=v1");
+  const board2 = await client.request("/api/leaderboard?version=v2");
+  assert.equal(board1.data.entries.length, 4);
+  assert.equal(board2.data.entries.length, 4);
+  assert.equal(board1.data.entries.reduce((sum, entry) => sum + entry.wins, 0), 1);
+  assert.equal(board2.data.entries.reduce((sum, entry) => sum + entry.wins, 0), 1);
+  assert.equal(typeof board1.data.updatedAt, "string");
+  assert.match(board1.data.updatedAt, /^\d{4}-\d{2}-\d{2}T/);
+  assert.equal(typeof board2.data.updatedAt, "string");
 });
