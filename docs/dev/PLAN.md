@@ -1,4 +1,4 @@
-# Peliarena 手绘版 · 实机蓝图 v1.2
+# Peliarena 手绘版 · 实机蓝图 v1.3
 
 状态：Lead自查后按Git提交冻结。用户已批准开发；不是上线批准。只在本仓管理，只用一个dev＋Lead。
 
@@ -29,6 +29,7 @@
 | D13 | 合法CSS：14族覆盖，但不照搬数百token。颜色/阴影/字体族/动效走角色名；间距/字号等走刻度。普通控件40/44、投票48；正文16/辅助14/有效最小12。所有消费CSS禁裸颜色、随意字号/圆角/层级/时长；几何百分比、Grid/Flex、计算布局允许。Canvas分享的颜色/字体也读主题。 |
 | D14 | 当前交付是内网实机。新应用由Lead在18766管理运行，18765设计评审保留；不动Hub，不接公网域名，不替换DSH/三仓服务。 |
 | D15 | 电脑＋手机不能明知只在Chromium动腿：P2为本批8个自绘demo将CSS d路径插值改为原生SVG animate/SMIL，车轮/身体可继续跨浏览器CSS变换。reduce分支隐藏原生动态腿并显示静态腿，不能只animation:none后SMIL仍在可见。仅改自绘demo，不加工正式模型原作，不改全站提示词/版本。 |
+| D16 | demo是当前种子，不是成品能力上限。P3目录同时支持demo/self-drawn-demo与live/model-generated（不可混为一榜）；live可填写真实名称/供应商/Harness/版本/时间/耗时，不强制Demo Sample或我们私有SVG标记。通用SVG验收为透明、自包含、viewBox、安全、原生或CSS动画和reduce契约；本批demo轮腿标记/原生SMIL严测保留为demo专属验证。正式文件原样读取，不加私有属性/改画。默认仍8个demo；没有真实模型集时不生成、不伪填生产目录，只用隔离契约fixture测试live数据流。demo沿用原库，live默认独立库，不能混入演示票。这里只实现数据接入能力，不新增生成系统/后台/上传。 |
 
 ## 2. 技术边界与依赖
 
@@ -69,7 +70,7 @@
 
 **P2：持久化PK。** 继续P1中具名模块/样式，加 `server/game.mjs`、`server/store.mjs`、`web/game.mjs`、`web/api.mjs`、`test/game.test.mjs`、`test/api.test.mjs`、`test/store.test.mjs`。v1.1额外明确允许仅为D15兼容补充修改 `data/svg/demo-a.svg`至`demo-h.svg` 与 `test/catalog.test.mjs`；保持元数据demo诚实，源图/其他SVG/旧tests仍禁改。
 
-**P3：结果/榜单/详情/提示词/分享/音乐。** 继续前述文件，加 `server/share.mjs`、`web/share.mjs`、`web/audio.mjs`、`web/assets/audio/wacky-wobblings.ogg`、`test/share.test.mjs`、`test/qr.test.mjs`；可更新依赖锁，但只限本节已批准依赖。v1.2为忠于批准渲染稿，允许复用提取脚本从自有稿中增加最多6张独立固定艺术字资源：`web/assets/hand/result-title.webp`、`ranking-title.webp`、`share-title.webp`、`phone-share-title.webp`、`detail-title.webp`、`prompt-title.webp`。只裁标题字形/小装饰，不能包含表格/按钮/数值/整页截图；H1/H2仍有真实可访问文本，英文用既有手写字体，所有动态姓名/战绩/正文/提示词/控件仍DOM。记录源图/坐标/用途，不为此重新生图或增加依赖；若字体已经贴合则无需强凑6张。
+**P3：结果/榜单/详情/提示词/分享/音乐。** 继续前述文件，加 `server/share.mjs`、`web/share.mjs`、`web/audio.mjs`、`web/assets/audio/wacky-wobblings.ogg`、`test/share.test.mjs`、`test/qr.test.mjs`；可更新依赖锁，但只限本节已批准依赖。v1.2为忠于批准渲染稿，允许复用提取脚本从自有稿中增加最多6张独立固定艺术字资源：`web/assets/hand/result-title.webp`、`ranking-title.webp`、`share-title.webp`、`phone-share-title.webp`、`detail-title.webp`、`prompt-title.webp`。只裁标题字形/小装饰，不能包含表格/按钮/数值/整页截图；H1/H2仍有真实可访问文本，英文用既有手写字体，所有动态姓名/战绩/正文/提示词/控件仍DOM。记录源图/坐标/用途，不为此重新生图或增加依赖；若字体已经贴合则无需强凑6张。v1.3的D16在P3现有catalog/http/app/i18n与catalog/api/store测试内完成；真实模式只验证可配置数据流，生产catalog保持demo且不写伪真实来源。正式SVG不再被data-peli私有标记绑死，demo的原负向校验仍保留。
 
 **P4修复**：仅在上述允许域内修Lead裁决的问题。需要新文件/依赖先报，不自由扩区。
 
