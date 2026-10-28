@@ -1,4 +1,4 @@
-# Peliarena 手绘版 · 实机蓝图 v1.4
+# Peliarena 手绘版 · 实机蓝图 v1.5
 
 状态：Lead自查后按Git提交冻结。用户已批准开发；不是上线批准。只在本仓管理。用户最新允许开发按短任务/鲜上下文拆派；Lead仍负责独立挑刺、对图和终验，优先串行交接，不新增管理负担。
 
@@ -34,9 +34,10 @@
 ## 2. 技术边界与依赖
 
 - Node已实测v24.21.0、node:sqlite可用。数据库默认`.data/peliarena.sqlite`，路径不在静态服务白名单。SQLite事务包住投票唯一性＋轮次前进，重启保留数据。
-- 唯一运行依赖 `qrcode-generator@2.0.4`（MIT）；前端本地加载它的浏览器文件，服务器仅映射这个已知文件，不开放node_modules目录。
+- 基础运行依赖 `qrcode-generator@2.0.4`（MIT）；前端本地加载它的浏览器文件，服务器仅映射这个已知文件，不开放node_modules目录。
 - 可用开发依赖：`jsqr@1.4.0`（Apache-2.0）＋`pngjs@7.0.0`（MIT）验证QR；`@fontsource/ma-shan-zheng@5.3.1`（OFL-1.1）作本地手写字体素材来源，只拷400-normal woff2和合法unicode-range声明/OFL，别把整个包公开。
-- 不再增加依赖。测试用node:test与已安装Playwright CLI；无watch常驻。图片裁切可用本机已有Pillow作开发工具，运行不依赖Python/Pillow。
+- v1.5为P3后端格式门修复，额外批准运行依赖 `@xmldom/xmldom@0.9.12`（MIT，包约440KB）解析SVG；不再手造通用XML解析器。外部DTD/ENTITY/内部实体子集仍拒绝，检查不改写原作；不宣称静态门能证明所有像素透明或动画可见，素材发布仍需浏览器验货。
+- 除此不再增加依赖。测试用node:test与已安装Playwright CLI；无watch常驻。图片裁切可用本机已有Pillow作开发工具，运行不依赖Python/Pillow。
 - 自有品牌素材可从批准PNG提取**标识、标题、独立插画**并优化成WebP/PNG；不能把按钮/表格/整页截图当交互UI。前端真正的文字、按钮、布局、榜单、弹层用DOM/CSS实现。
 - 开发只读图源：主仓 `/srv/data/projects/pelican-battle/docs/design/review-assets/handdrawn-full-v2/`。图片不跟worktree复制，在主仓读即可，不改源图。
 - 免费音乐已核：Fupi《Wacky Wobblings》，OpenGameArt页面 `https://opengameart.org/content/wacky-wobblings` 的License字段为CC0；直接文件 `https://opengameart.org/sites/default/files/wackywobblings.ogg`（约702KB）。记录来源/作者/CC0/下载日期/hash；不采用Mixkit的禁游戏许可。下载失败先报Lead，不偷偷换有风险音乐。
