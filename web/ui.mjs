@@ -4,6 +4,15 @@ export const $ = (selector, root = document) => root.querySelector(selector);
 export const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
 
 const dialogTriggers = new WeakMap();
+const skipRestore = new WeakSet();
+
+function restoreDialogFocus(dialog) {
+  const trigger = dialogTriggers.get(dialog);
+  dialogTriggers.delete(dialog);
+  if (trigger instanceof HTMLElement && trigger.isConnected) {
+    trigger.focus({ preventScroll: true });
+  }
+}
 
 export function createIcon(name, className = "icon") {
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
@@ -27,16 +36,53 @@ export function openDialog(dialog, trigger = null) {
 
 export function closeDialog(dialog, { restoreFocus = true } = {}) {
   if (!(dialog instanceof HTMLDialogElement) || !dialog.open) return;
+  if (!restoreFocus) skipRestore.add(dialog);
   dialog.close();
-  const trigger = dialogTriggers.get(dialog);
-  dialogTriggers.delete(dialog);
-  if (restoreFocus && trigger instanceof HTMLElement && trigger.isConnected) {
-    trigger.focus({ preventScroll: true });
-  }
+}
+
+function focusableElements(dialog) {
+  return $$(
+    'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+    dialog
+  ).filter((element) => element.getClientRects().length > 0);
 }
 
 export function wireDialogs() {
+  document.addEventListener("keydown", (event) => {
+    if (event.key !== "Tab") return;
+    const dialog = $("dialog[open]");
+    if (!(dialog instanceof HTMLDialogElement)) return;
+    const focusables = focusableElements(dialog);
+    if (focusables.length === 0) {
+      event.preventDefault();
+      return;
+    }
+    const first = focusables[0];
+    const last = focusables[focusables.length - 1];
+    const active = document.activeElement;
+    if (!dialog.contains(active)) {
+      event.preventDefault();
+      (event.shiftKey ? last : first).focus();
+      return;
+    }
+    if (!event.shiftKey && active === last) {
+      event.preventDefault();
+      first.focus();
+    } else if (event.shiftKey && active === first) {
+      event.preventDefault();
+      last.focus();
+    }
+  });
+
   for (const dialog of $$("dialog")) {
+    dialog.addEventListener("close", () => {
+      if (skipRestore.has(dialog)) {
+        skipRestore.delete(dialog);
+        dialogTriggers.delete(dialog);
+        return;
+      }
+      restoreDialogFocus(dialog);
+    });
     dialog.addEventListener("click", (event) => {
       if (event.target === dialog) closeDialog(dialog);
     });

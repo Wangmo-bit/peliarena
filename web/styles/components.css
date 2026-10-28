@@ -190,6 +190,16 @@
   background-color: var(--color-paper-soft);
 }
 
+.btn--outline {
+  border-color: var(--color-blue);
+  background-color: var(--color-paper-raised);
+  color: var(--color-blue-deep);
+}
+
+.btn--outline:hover {
+  background-color: var(--color-blue-wash);
+}
+
 .btn--ghost {
   border-color: transparent;
   background-color: transparent;

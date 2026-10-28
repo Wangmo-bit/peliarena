@@ -46,3 +46,12 @@ test("qrcode-generator produces a real PNG that decodes to the share URL", () =>
   const pngBytes = PNG.sync.write(png);
   assert.match(pngBytes.subarray(0, 8).toString("hex"), /^89504e47/);
 });
+
+test("a PNG signature alone is not mistaken for a rendered share image", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const headerOnly = Buffer.from("89504e470d0a1a0a", "hex");
+  assert.throws(() => PNG.sync.read(headerOnly), /stream|invalid|unexpected|not enough|end/i);
+  const script = await readFile(new URL("../web/share.mjs", import.meta.url), "utf8");
+  assert.match(script, /toBlob/, "the browser share path must encode a real PNG blob");
+  assert.match(script, /drawQr/, "the browser share path must draw the QR itself");
+});

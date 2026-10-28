@@ -17,6 +17,27 @@ illustrations were extracted. No full page, button, table, or interactive UI
 was cropped and used as an image. The extraction boxes and WebP settings are in
 `scripts/extract-assets.py`; the review PNGs remain outside this worktree.
 
+### Bounded P3 brush-title assets (PLAN v1.2/v1.4)
+
+These six files are independent brush-lettering crops from the same approved
+project-owned renders. Each crop contains only a title / brush underline / small
+sparks; no table, button, number, full page or full pelican illustration is
+cropped. The flat render paper is removed to transparency so the title can sit
+on the live DOM page. All names, stats, prompts, buttons and English headline
+text remain real DOM/canvas content.
+
+| File | Source render | Crop (left, top, right, bottom) | Use |
+|---|---|---|---|
+| `result-title.webp` | `desktop/07-完赛结果.png` | 450, 78, 1140, 190 | result page H1 |
+| `ranking-title.webp` | `desktop/09-鹈鹕榜单.png` | 75, 90, 560, 208 | leaderboard H1 + trophy |
+| `share-title.webp` | `desktop/08-分享预览.png` | 850, 105, 1535, 375 | desktop share H1 |
+| `phone-share-title.webp` | `phone/06-手机分享保存.png` | 140, 155, 740, 445 | phone share H1 |
+| `detail-title.webp` | `desktop/10-鹈鹕详情.png` | 320, 165, 665, 275 | entry dialog H2 |
+| `prompt-title.webp` | `desktop/11-统一提示词.png` | 310, 170, 1215, 335 | prompt dialog H2 |
+
+The visible H1/H2 always keeps an accessible text alternative (the real title
+copy); English uses the bundled hand font, not an extra generated image.
+
 ## Font
 
 - Family: Ma Shan Zheng

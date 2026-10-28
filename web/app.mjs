@@ -188,10 +188,15 @@ function matchCount() {
   return state.meta ? state.meta.counts.matchesPerRound : null;
 }
 
+function metaIsLive() {
+  return state.meta?.mode === "live";
+}
+
 function renderMetaDependent() {
   const entries = entryCount();
   const matches = matchCount();
   const ready = state.metaStatus === "ready" && entries !== null;
+  const live = ready && metaIsLive();
 
   for (const node of $$('[data-count="entries"]')) {
     node.textContent = ready ? String(entries) : "—";
@@ -203,7 +208,7 @@ function renderMetaDependent() {
   const footerDemo = $("#footer-demo");
   if (footerDemo) {
     footerDemo.textContent = ready
-      ? t("footer.demo", { entries, matches })
+      ? t(live ? "footer.live" : "footer.demo", { entries, matches })
       : t("footer.demoFallback");
   }
 
@@ -211,24 +216,41 @@ function renderMetaDependent() {
   const homeMetaText = $("#home-meta-text");
   if (homeMeta) homeMeta.hidden = !ready;
   if (homeMetaText) {
-    homeMetaText.textContent = ready ? t("home.metaCounts", { entries, matches }) : "";
+    homeMetaText.textContent = ready
+      ? t(live ? "home.metaCountsLive" : "home.metaCounts", { entries, matches })
+      : "";
   }
 
   const rulesDemo = $("#rules-demo");
   if (rulesDemo) {
     rulesDemo.hidden = !ready;
-    rulesDemo.textContent = ready ? t("rules.demo", { entries, matches }) : "";
+    rulesDemo.textContent = ready ? t(live ? "rules.live" : "rules.demo", { entries, matches }) : "";
   }
 
   for (const chip of $$("[data-demo-chip]")) {
     chip.textContent = t("demo.badge");
-    chip.hidden = state.meta?.mode === "live";
+    chip.hidden = live;
   }
 
   if (loadingDemo) {
     loadingDemo.textContent = ready
-      ? t("loading.demo", { entries })
+      ? t(live ? "loading.live" : "loading.demo", { entries })
       : t("loading.demoPending");
+  }
+
+  const loadingStatus = $("#loading-status");
+  if (loadingStatus) {
+    loadingStatus.textContent = t(live ? "loading.statusLive" : "loading.status");
+  }
+
+  const resultNote = $("#result-note-text");
+  if (resultNote) {
+    resultNote.textContent = t(live ? "result.noteLive" : "result.note");
+  }
+
+  const leaderboardNote = $("#leaderboard-note-text");
+  if (leaderboardNote) {
+    leaderboardNote.textContent = t(live ? "leaderboard.demoLive" : "leaderboard.demo");
   }
 
   if (state.metaProblem) {
@@ -598,9 +620,21 @@ function renderLeaderboard() {
 
     const mobileStats = document.createElement("span");
     mobileStats.className = "leaderboard__mobile-stats";
-    mobileStats.textContent =
-      `${t("leaderboard.wins")} ${entry.wins} · ` +
-      `${t("leaderboard.losses")} ${entry.losses} · ${change.text}`;
+    const mobileWins = document.createElement("span");
+    mobileWins.className = "leaderboard__mobile-wins";
+    mobileWins.append(`${t("leaderboard.wins")} `);
+    const mobileWinsValue = document.createElement("strong");
+    mobileWinsValue.className = "leaderboard__wins";
+    mobileWinsValue.textContent = String(entry.wins);
+    mobileWins.append(mobileWinsValue);
+    const mobileLosses = document.createElement("span");
+    mobileLosses.className = "leaderboard__mobile-losses";
+    mobileLosses.append(`${t("leaderboard.losses")} `);
+    const mobileLossesValue = document.createElement("strong");
+    mobileLossesValue.className = "leaderboard__losses";
+    mobileLossesValue.textContent = String(entry.losses);
+    mobileLosses.append(mobileLossesValue);
+    mobileStats.append(mobileWins, mobileLosses);
     nameCell.append(mobileStats);
 
     const detailCell = document.createElement("td");
@@ -615,9 +649,6 @@ function renderLeaderboard() {
 
     tr.append(rankCell, artCell, nameCell, winsCell, lossesCell, movementCell, detailCell);
     rows.append(tr);
-  }
-  if (shareMeta) {
-    /* The leaderboard meta node is separate from the share page. */
   }
   const meta = $("#leaderboard-meta");
   if (meta) {
@@ -709,9 +740,21 @@ function resetResultView() {
   if (art instanceof HTMLImageElement) {
     art.removeAttribute("src");
     art.alt = "";
+    art.hidden = false;
   }
-  const sub = $("#result-sub");
-  if (sub) sub.textContent = "";
+  const artError = $("#result-art-error");
+  if (artError instanceof HTMLElement) artError.hidden = true;
+  for (const id of [
+    "#result-sub",
+    "#result-wins",
+    "#result-rank",
+    "#result-version",
+    "#result-stats-time",
+    "#result-round-meta"
+  ]) {
+    const node = $(id);
+    if (node) node.textContent = id === "#result-wins" || id === "#result-rank" ? "—" : "";
+  }
 }
 
 function renderResult(session) {
@@ -728,9 +771,12 @@ function renderResult(session) {
   }
   if (name) name.textContent = champion.name;
   if (art instanceof HTMLImageElement) {
+    art.hidden = false;
     art.src = champion.artUrl;
     art.alt = t("result.artAlt", { name: champion.name });
   }
+  const artError = $("#result-art-error");
+  if (artError instanceof HTMLElement) artError.hidden = true;
   if (sub) {
     sub.textContent = t("result.picked", {
       votes: session.progress.votes,
@@ -752,8 +798,18 @@ function renderResult(session) {
     "#result-stats-time",
     result ? t("result.statsAt", { date: formatDate(result.statsAt) }) : ""
   );
+  const live =
+    state.metaStatus === "ready"
+      ? metaIsLive()
+      : champion.kind === "model-generated";
+  set("#result-note-text", t(live ? "result.noteLive" : "result.note"));
   const share = document.querySelector('[data-action="share-result"]');
   if (share instanceof HTMLButtonElement) share.disabled = false;
+}
+
+async function retryResultArt() {
+  const sessionId = state.route?.sessionId;
+  if (sessionId) await openResult(sessionId);
 }
 
 async function openResult(sessionId) {
@@ -821,6 +877,14 @@ async function renderShareSnapshot() {
 async function openShare(token) {
   state.shareToken = token;
   state.shareSnapshot = null;
+  if (shareCanvas instanceof HTMLCanvasElement) {
+    const context = shareCanvas.getContext("2d");
+    context?.clearRect(0, 0, shareCanvas.width, shareCanvas.height);
+  }
+  if (shareQr instanceof HTMLCanvasElement) {
+    const context = shareQr.getContext("2d");
+    context?.clearRect(0, 0, shareQr.width, shareQr.height);
+  }
   if (shareMeta) shareMeta.textContent = t("share.loading");
   if (!token) {
     if (shareMeta) shareMeta.textContent = t("share.unavailable");
@@ -1075,6 +1139,11 @@ function openContact(trigger) {
   openDialog(contactDialog, trigger);
 }
 
+function startFromBoard() {
+  navigate("#/");
+  openRules(startButton);
+}
+
 async function retryMeta(button) {
   if (button instanceof HTMLButtonElement) {
     button.disabled = true;
@@ -1115,12 +1184,18 @@ function bindEvents() {
     } else if (action === "exit-battle") {
       event.preventDefault();
       navigate("#/");
+    } else if (action === "retry-result-art") {
+      event.preventDefault();
+      void retryResultArt();
     } else if (action === "share-result") {
       event.preventDefault();
       void shareCurrentResult(target);
     } else if (action === "download-share") {
       event.preventDefault();
       void downloadShare();
+    } else if (action === "start-from-board") {
+      event.preventDefault();
+      startFromBoard();
     } else if (action === "open-entry") {
       event.preventDefault();
       void openEntry(target.dataset.entryId, target);
@@ -1191,6 +1266,16 @@ function init() {
     },
     onError: handleBattleError
   });
+  const resultArt = $("#result-art");
+  if (resultArt instanceof HTMLImageElement) {
+    resultArt.addEventListener("error", () => {
+      if (!resultArt.getAttribute("src")) return;
+      resultArt.hidden = true;
+      const artError = $("#result-art-error");
+      if (artError instanceof HTMLElement) artError.hidden = false;
+      showToast(t("result.artFailed"));
+    });
+  }
   wireDialogs();
   initI18n();
   bindEvents();
