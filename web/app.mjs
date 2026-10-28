@@ -57,9 +57,11 @@ const state = {
   loadingSeq: 0,
   battleSeq: 0,
   resultSeq: 0,
+  entrySeq: 0,
   leaderboardSeq: 0,
   shareSeq: 0,
   shareRenderSeq: 0,
+  shareCreateSeq: 0,
   leaderboardVersion: null,
   leaderboardData: null,
   entryData: null,
@@ -733,13 +735,23 @@ function renderEntryDetail(data) {
   );
 }
 
+/* A detail request is only allowed to render while it is still the newest
+   intent (no newer click, no version switch, no dialog close) and the user is
+   still on the leaderboard; otherwise the late response is dropped whole. */
+function entryIntentCurrent(sequence) {
+  return sequence === state.entrySeq && state.route?.name === "leaderboard";
+}
+
 async function openEntry(entryId, trigger = null) {
+  const sequence = ++state.entrySeq;
   try {
     const data = await getEntry(entryId);
+    if (!entryIntentCurrent(sequence)) return;
     state.entryData = data;
     renderEntryDetail(data);
     openDialog(entryDialog, trigger);
   } catch {
+    if (!entryIntentCurrent(sequence)) return;
     showToast(t("leaderboard.unavailable"));
   }
 }
@@ -851,15 +863,28 @@ async function shareCurrentResult(button) {
     showToast(t("result.unavailable"));
     return;
   }
+  /* The POST may outlive the click: only the newest intent, still on this
+     result page for this session, may navigate/toast/touch the button. The
+     server-side snapshot of an abandoned request stays; it is not rolled back. */
+  const sequence = ++state.shareCreateSeq;
+  const sessionId = session.id;
+  const createIntentCurrent = () =>
+    sequence === state.shareCreateSeq &&
+    state.route?.name === "result" &&
+    state.resultSession?.id === sessionId;
   if (button instanceof HTMLButtonElement) button.disabled = true;
   try {
-    const data = await createShare(session.id);
+    const data = await createShare(sessionId);
+    if (!createIntentCurrent()) return;
     if (!data?.token) throw new Error("share token missing");
     navigate(`#/share/${encodeURIComponent(data.token)}`);
   } catch {
+    if (!createIntentCurrent()) return;
     showToast(t("share.createFailed"));
   } finally {
-    if (button instanceof HTMLButtonElement) button.disabled = false;
+    if (createIntentCurrent() && button instanceof HTMLButtonElement) {
+      button.disabled = false;
+    }
   }
 }
 
@@ -1240,9 +1265,13 @@ function route() {
     closeDialog(promptDialog, { restoreFocus: false });
   }
   if (entryDialog?.open) closeDialog(entryDialog, { restoreFocus: false });
+  state.entrySeq += 1;
   if (previous?.name === "loading" && next.name !== "loading") abortLoading();
   if (previous?.name === "battle" && next.name !== "battle") battle?.stop();
-  if (previous?.name === "result" && next.name !== "result") state.resultSession = null;
+  if (previous?.name === "result" && next.name !== "result") {
+    state.resultSession = null;
+    state.shareCreateSeq += 1;
+  }
   if (previous?.name === "share" && next.name !== "share") closeShare();
   for (const view of [homeView, loadingView, battleView, resultView, leaderboardView, shareView, placeholderView]) {
     if (view) view.hidden = true;
@@ -1367,6 +1396,7 @@ function bindEvents() {
 
   if (leaderboardVersion instanceof HTMLSelectElement) {
     leaderboardVersion.addEventListener("change", () => {
+      state.entrySeq += 1;
       state.leaderboardVersion = leaderboardVersion.value;
       void loadLeaderboard(leaderboardVersion.value);
     });
@@ -1382,6 +1412,12 @@ function bindEvents() {
   if (promptDialog instanceof HTMLDialogElement) {
     promptDialog.addEventListener("close", () => {
       if (state.route?.name === "prompt") navigate("#/", { replace: true });
+    });
+  }
+
+  if (entryDialog instanceof HTMLDialogElement) {
+    entryDialog.addEventListener("close", () => {
+      state.entrySeq += 1;
     });
   }
 

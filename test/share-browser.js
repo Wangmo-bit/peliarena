@@ -12,7 +12,9 @@
  * explicit `share-test=1` marker and /api/meta reports demo mode. It creates two
  * fresh snapshots through the real HTTP API (7 wins and 1 win), so it never
  * depends on the live/integration `100.126.155.102:18766` data or hard-coded
- * tokens.
+ * tokens. Section C adds real-delay regressions for the two late intent
+ * callbacks: a slow entry detail and a slow share POST must never overwrite a
+ * newer view, navigate back, ghost-toast or unlock a newer request's button.
  */
 async page => {
   const check = (condition, message) => {
@@ -676,6 +678,279 @@ async page => {
       fontRetry: { token: fontRetry.token, meta: fontRetry.meta, posts: fontPosts },
       artFailure,
       artRetry: { token: artRetry.token, posts: artPosts }
+    };
+
+    /* ------------------------------------------------------------------ */
+    /* C. Late intent callbacks: a delayed entry detail must not overwrite
+       a newer dialog or open a ghost dialog after leaving, and a delayed
+       share POST must not navigate, toast or unlock a newer request.      */
+    /* ------------------------------------------------------------------ */
+    const entryGuest = await newContext({
+      viewport: { width: 1440, height: 900 },
+      locale: "zh-CN"
+    });
+    const ep = await entryGuest.newPage();
+    const entryErrors = [];
+    ep.on("console", (message) => {
+      if (message.type() === "error") entryErrors.push(message.text());
+    });
+    const board = await publicJson(`/api/leaderboard?version=${versionId}`);
+    const boardEntries = board?.entries ?? [];
+    check(
+      boardEntries.length >= 2,
+      "the leaderboard has fewer than two entries for the detail race"
+    );
+    const entryA = boardEntries[0];
+    const entryB = boardEntries[1];
+    let entryDelay = 1300;
+    await ep.route(
+      (url) => url.pathname === `/api/entries/${entryA.entryId}`,
+      async (route) => {
+        const delay = entryDelay;
+        entryDelay = 0;
+        if (delay > 0) await sleep(delay);
+        await route.continue();
+      }
+    );
+    await ep.goto(`${origin}/#/leaderboard`, { waitUntil: "domcontentloaded" });
+    await ep.waitForFunction(
+      () => document.querySelectorAll('[data-action="open-entry"]').length >= 2,
+      undefined,
+      { timeout: 15000 }
+    );
+
+    // A is delayed 1.3s while B answers immediately: B wins the dialog and the
+    // late A response must neither overwrite it nor toast.
+    await ep.click(`[data-action="open-entry"][data-entry-id="${entryA.entryId}"]`);
+    await ep.click(`[data-action="open-entry"][data-entry-id="${entryB.entryId}"]`);
+    await ep.waitForFunction(
+      (name) =>
+        Boolean(document.querySelector("#entry-dialog")?.open) &&
+        document.querySelector("#entry-name")?.textContent === name,
+      entryB.name,
+      { timeout: 10000 }
+    );
+    await sleep(1900); // A's delayed response lands in this window
+    const entryAfterLate = await ep.evaluate(() => ({
+      open: Boolean(document.querySelector("#entry-dialog")?.open),
+      name: document.querySelector("#entry-name")?.textContent ?? "",
+      toastHidden: document.querySelector("#toast")?.hidden ?? true,
+      toastText: document.querySelector("#toast")?.textContent ?? ""
+    }));
+    check(
+      entryAfterLate.open && entryAfterLate.name === entryB.name,
+      `a late detail response replaced B with "${entryAfterLate.name}"`
+    );
+    check(
+      entryAfterLate.toastHidden && !entryAfterLate.toastText,
+      "the late detail response produced a ghost toast"
+    );
+
+    // ESC must hand focus back to the newest trigger (B), not a stale one.
+    await ep.keyboard.press("Escape");
+    await ep.waitForFunction(() => !document.querySelector("#entry-dialog")?.open, undefined, {
+      timeout: 5000
+    });
+    const focusEntryId = await ep.evaluate(
+      () => document.activeElement?.getAttribute("data-entry-id") ?? ""
+    );
+    check(
+      focusEntryId === entryB.entryId,
+      `ESC focus returned to "${focusEntryId}", expected the latest trigger B`
+    );
+
+    // A detail that is still pending when the user goes Home must not open a
+    // ghost dialog (and must not toast) once its response finally arrives.
+    entryDelay = 1300;
+    await ep.click(`[data-action="open-entry"][data-entry-id="${entryA.entryId}"]`);
+    await sleep(200);
+    await ep.evaluate(() => {
+      location.hash = "#/";
+    });
+    await ep.waitForFunction(
+      () => document.querySelector("#app")?.dataset.view === "home",
+      undefined,
+      { timeout: 5000 }
+    );
+    await sleep(1900); // A's delayed response lands while on Home
+    const entryAfterLeave = await ep.evaluate(() => ({
+      openDialog: Boolean(document.querySelector("dialog[open]")),
+      view: document.querySelector("#app")?.dataset.view ?? "",
+      toastHidden: document.querySelector("#toast")?.hidden ?? true,
+      toastText: document.querySelector("#toast")?.textContent ?? ""
+    }));
+    check(
+      entryAfterLeave.view === "home" && !entryAfterLeave.openDialog,
+      "a late detail response opened a ghost dialog on Home"
+    );
+    check(
+      entryAfterLeave.toastHidden && !entryAfterLeave.toastText,
+      "leaving the leaderboard produced a ghost entry toast"
+    );
+    check(
+      entryErrors.length === 0,
+      `entry race console errors: ${entryErrors.join(" | ").slice(0, 300)}`
+    );
+
+    const shareGuest = await newContext({
+      viewport: { width: 1440, height: 900 },
+      locale: "zh-CN"
+    });
+    await shareGuest.addCookies([
+      { name: "peliarena_device", value: one.device, url: `${origin}/` }
+    ]);
+    const sp = await shareGuest.newPage();
+    const shareRaceErrors = [];
+    sp.on("console", (message) => {
+      if (message.type() === "error") shareRaceErrors.push(message.text());
+    });
+    let shareRacePosts = 0;
+    sp.on("request", (request) => {
+      if (request.method() === "POST" && request.url().endsWith("/api/shares")) {
+        shareRacePosts += 1;
+      }
+    });
+    // Per-POST delays: #1 slow (leave test), #2 medium (stale while newer
+    // pending), #3 slowest (the newest click must still win). The abandoned
+    // server snapshots stay; nothing is rolled back.
+    const shareDelays = [1500, 1200, 2600];
+    await sp.route(
+      (url) => url.pathname === "/api/shares",
+      async (route) => {
+        const delay = shareDelays.length > 0 ? shareDelays.shift() : 0;
+        if (delay > 0) await sleep(delay);
+        await route.continue();
+      }
+    );
+    const waitForShareableResult = () =>
+      sp.waitForFunction(
+        (name) => {
+          const button = document.querySelector('[data-action="share-result"]');
+          return (
+            document.querySelector("#result-name")?.textContent === name &&
+            button instanceof HTMLButtonElement &&
+            !button.disabled
+          );
+        },
+        one.share.champion.name,
+        { timeout: 20000 }
+      );
+
+    await sp.goto(`${origin}/#/result/${one.session.id}`, { waitUntil: "domcontentloaded" });
+    await waitForShareableResult();
+
+    // 1) click share, go Home immediately: the late 2xx must not pull the
+    // user back to #/share/<token> and must not toast.
+    await sp.click('[data-action="share-result"]');
+    await sp.evaluate(() => {
+      location.hash = "#/";
+    });
+    await sp.waitForFunction(
+      () => document.querySelector("#app")?.dataset.view === "home",
+      undefined,
+      { timeout: 5000 }
+    );
+    await sleep(2100); // POST #1 (1.5s) lands here
+    const shareAfterLeave = await sp.evaluate(() => ({
+      hash: location.hash,
+      view: document.querySelector("#app")?.dataset.view ?? "",
+      toastHidden: document.querySelector("#toast")?.hidden ?? true,
+      toastText: document.querySelector("#toast")?.textContent ?? ""
+    }));
+    check(
+      shareAfterLeave.hash === "#/" && shareAfterLeave.view === "home",
+      `the late share response navigated to ${shareAfterLeave.hash}`
+    );
+    check(
+      shareAfterLeave.toastHidden && !shareAfterLeave.toastText,
+      "the late share response produced a ghost toast on Home"
+    );
+
+    // 2) re-enter the same result and start a newer share: the older in-flight
+    // POST must neither navigate nor unlock the newer request's button.
+    await sp.evaluate((id) => {
+      location.hash = `#/result/${id}`;
+    }, one.session.id);
+    await waitForShareableResult();
+    await sp.click('[data-action="share-result"]'); // POST #2, 1.2s delay
+    await sp.evaluate(() => {
+      location.hash = "#/";
+    });
+    await sp.waitForFunction(
+      () => document.querySelector("#app")?.dataset.view === "home",
+      undefined,
+      { timeout: 5000 }
+    );
+    await sp.evaluate((id) => {
+      location.hash = `#/result/${id}`;
+    }, one.session.id);
+    await waitForShareableResult();
+    await sp.click('[data-action="share-result"]'); // POST #3, 2.6s delay
+    await sleep(1500); // POST #2 lands here while POST #3 is still pending
+    const shareMidRace = await sp.evaluate(() => ({
+      hash: location.hash,
+      view: document.querySelector("#app")?.dataset.view ?? "",
+      buttonDisabled: Boolean(document.querySelector('[data-action="share-result"]')?.disabled),
+      toastHidden: document.querySelector("#toast")?.hidden ?? true,
+      toastText: document.querySelector("#toast")?.textContent ?? ""
+    }));
+    check(
+      shareMidRace.hash === `#/result/${one.session.id}`,
+      `the stale share response navigated to ${shareMidRace.hash}`
+    );
+    check(
+      shareMidRace.buttonDisabled,
+      "a stale share finally unlocked the newer request's button"
+    );
+    check(
+      shareMidRace.toastHidden && !shareMidRace.toastText,
+      "the stale share response produced a ghost toast"
+    );
+
+    // The newest click must still complete and land on its own share page.
+    await sp.waitForFunction(
+      () =>
+        document.querySelector("#app")?.dataset.view === "share" &&
+        location.hash.startsWith("#/share/"),
+      undefined,
+      { timeout: 30000 }
+    );
+    const finalToken = decodeURIComponent(
+      (await sp.evaluate(() => location.hash)).replace(/^#\/share\//, "")
+    );
+    check(
+      finalToken && finalToken !== one.token,
+      "the final share navigation reused the prepared token"
+    );
+    const finalShare = await publicJson(`/api/shares/${finalToken}`);
+    check(
+      finalShare?.share?.roundWins === one.share.roundWins,
+      "the final share page is not the result the user shared"
+    );
+    check(shareRacePosts === 3, `expected exactly 3 share POSTs, saw ${shareRacePosts}`);
+    check(
+      shareRaceErrors.length === 0,
+      `share race console errors: ${shareRaceErrors.join(" | ").slice(0, 300)}`
+    );
+
+    evidence.intentCallbacks = {
+      entry: {
+        a: { id: entryA.entryId, name: entryA.name },
+        b: { id: entryB.entryId, name: entryB.name },
+        dialogKeptB: entryAfterLate.open && entryAfterLate.name === entryB.name,
+        ghostToast: !entryAfterLate.toastHidden || Boolean(entryAfterLate.toastText),
+        escFocusEntryId: focusEntryId,
+        leave: entryAfterLeave,
+        consoleErrors: entryErrors
+      },
+      share: {
+        leave: shareAfterLeave,
+        midRace: shareMidRace,
+        finalToken,
+        finalWins: finalShare?.share?.roundWins ?? null,
+        posts: shareRacePosts,
+        consoleErrors: shareRaceErrors
+      }
     };
 
     /* ------------------------------------------------------------------ */
