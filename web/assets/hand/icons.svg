@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg">
+  <!-- Project-owned hand-drawn icon sheet. Strokes inherit currentColor from <use>. -->
+  <symbol fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" id="icon-play" viewBox="0 0 24 24">
+    <path d="M8.1 5.4c0-.8 1-1.2 1.6-.7l8.2 5.8c.6.4.6 1.3 0 1.7l-8.2 6.1c-.6.4-1.6 0-1.6-.8Z" fill="currentColor" stroke="none"/>
+  </symbol>
+  <symbol fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" id="icon-chart" viewBox="0 0 24 24">
+    <path d="M4 20.3c4.8-.5 10.9-.4 16 .1"/>
+    <path d="M6.6 17.4v-4.7M12 17.4V8.7M17.4 17.4V10"/>
+  </symbol>
+  <symbol fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" id="icon-bulb" viewBox="0 0 24 24">
+    <path d="M9.1 17.5h5.8M10.1 20h3.8"/>
+    <path d="M8.3 13.8c-1.2-1-2-2.5-2-4.1a5.7 5.7 0 0 1 11.4 0c0 1.6-.8 3.1-2 4.1-.6.5-.9 1.1-.9 1.8H9.2c0-.7-.3-1.3-.9-1.8Z"/>
+    <path d="M11.2 9.8c.1-1.1 1.6-1.3 2-.3.3.8-.4 1.3-1 1.7v1.2"/>
+  </symbol>
+  <symbol fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" id="icon-music" viewBox="0 0 24 24">
+    <path d="M9.2 18.1V7.2l8.7-1.5v10.5"/>
+    <ellipse cx="6.8" cy="18.4" rx="2.5" ry="2"/>
+    <ellipse cx="15.5" cy="16.5" rx="2.4" ry="1.9"/>
+  </symbol>
+  <symbol fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" id="icon-close" viewBox="0 0 24 24">
+    <path d="M6.1 6.2 17.9 18M18 6.1 6 18"/>
+  </symbol>
+  <symbol fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" id="icon-arrow-right" viewBox="0 0 24 24">
+    <path d="M3.8 12.2c4.8-.3 10.2-.2 15.4.1M13.4 5.6 20 12l-6.6 6.4"/>
+  </symbol>
+  <symbol fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" id="icon-arrow-left" viewBox="0 0 24 24">
+    <path d="M20.2 12.2c-4.8-.3-10.2-.2-15.4.1M10.6 5.6 4 12l6.6 6.4"/>
+  </symbol>
+  <symbol fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" id="icon-mail" viewBox="0 0 24 24">
+    <path d="M3.6 6.6c5.4-.4 11.2-.4 16.8 0 .4 3.8.4 7.2 0 10.8-5.6.5-11.4.5-16.8 0-.4-3.6-.4-7 0-10.8Z"/>
+    <path d="m4.5 7.6 7.4 5.4c.4.3.9.3 1.3 0l6.4-5.3"/>
+  </symbol>
+  <symbol fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" id="icon-doc" viewBox="0 0 24 24">
+    <path d="M6.2 3.9h6.6l3.7 3.5v6.3M6.2 3.9v16.2h5.6"/>
+    <path d="m13.3 20.1.9-3.2 4.6-4.6 2.3 2.2-4.6 4.7Z"/>
+    <path d="m18.8 10.2 2.3 2.2"/>
+  </symbol>
+  <symbol fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" id="icon-hand" viewBox="0 0 24 24">
+    <path d="M9.2 12.1V6.7c0-.9 1.3-.9 1.3 0v4.6M10.5 10.7V5.4c0-1 1.3-1 1.3 0v5.1M11.8 10.8V6.3c0-1 1.3-1 1.3 0v4.7M13.1 11.1V7.4c0-.9 1.3-.9 1.3 0v6c0 3-1.4 5.1-3.5 5.1-1.8 0-2.8-1.2-3.8-3l-1.4-2.7c-.5-1 .8-1.8 1.5-.8l1.3 1.7"/>
+  </symbol>
+  <symbol fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" id="icon-trophy" viewBox="0 0 24 24">
+    <path d="M8 4.1h8v4.1a4 4 0 0 1-8 0Z"/>
+    <path d="M8 5.6H5.3c-.5 2.5.8 4.2 3.3 4.4M16 5.6h2.8c.5 2.5-.8 4.2-3.3 4.4M12 12.2v4.1M8.5 20.1h7M9.6 20.1v-2.2h4.8v2.2"/>
+  </symbol>
+  <symbol fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" id="icon-wave" viewBox="0 0 800 16" preserveAspectRatio="none">
+    <path d="M2 9c48-6 92 5 140 1s85-6 133-1 92 6 142 1 90-5 139 0 91 5 142 0 84-6 98-1" fill="none" stroke="currentColor" stroke-width="1.2" opacity=".45"/>
+  </symbol>
+  <symbol fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" id="icon-retry" viewBox="0 0 24 24">
+    <path d="M20.1 11.2a8.1 8.1 0 1 1-2.5-5.8"/>
+    <path d="M20.2 4.2v6h-6"/>
+  </symbol>
+  <symbol fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" id="icon-check" viewBox="0 0 24 24">
+    <path d="m4.6 12.6 4.5 4.7c3-3.5 6.2-6.7 10.3-9.6"/>
+  </symbol>
+</svg>

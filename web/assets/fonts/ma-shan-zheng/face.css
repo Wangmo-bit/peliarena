@@ -1,0 +1,11 @@
+/* Self-hosted approved asset: @fontsource/ma-shan-zheng@5.3.1, 400 normal only.
+   SIL Open Font License 1.1. The woff2 is the source chinese-simplified subset;
+   it also contains the Latin/basic punctuation glyphs needed by the hand-drawn
+   display roles. No node_modules directory is served. */
+@font-face {
+  font-family: "Ma Shan Zheng";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("./ma-shan-zheng-chinese-simplified-400-normal.woff2") format("woff2");
+}

@@ -1,0 +1,165 @@
+/* Peliarena production tokens — the single value source for the app.
+   Derived from the approved hand-drawn visual direction and the v0.2
+   exploration scale. Components consume roles/scales, not ad-hoc values.
+   Fourteen covered families are numbered below; breakpoints are 48rem and
+   64rem and intentionally stay literal in media queries. */
+
+:root {
+  /* 1. Colour roles */
+  --color-paper: #f6fafd;
+  --color-paper-raised: #fbfdff;
+  --color-paper-soft: #edf4fb;
+  --color-paper-warm: #fffdf7;
+  --color-ink: #132c59;
+  --color-ink-soft: #405a7e;
+  --color-ink-muted: #6f849e;
+  --color-ink-faint: #99abc0;
+  --color-line: #c6d3e3;
+  --color-line-strong: #8da4c1;
+  --color-blue: #2764e7;
+  --color-blue-deep: #1d4fbd;
+  --color-blue-soft: #e2ebfc;
+  --color-blue-wash: #eef4fe;
+  --color-yellow: #fecf55;
+  --color-yellow-soft: #ffe6a0;
+  --color-yellow-wash: #fff6d9;
+  --color-on-blue: #ffffff;
+  --color-on-yellow: #132c59;
+  --color-backdrop: #132c59b8;
+  --color-focus: #2764e7;
+  --color-danger: #bc4a40;
+  --color-danger-soft: #fbece9;
+  --color-success: #2f7d5c;
+  --color-shadow: #132c59;
+
+  /* 2. Font-size scale plus approved display roles. Body 16, metadata 14, floor 12. */
+  --text-xs: 0.75rem;
+  --text-sm: 0.875rem;
+  --text-md: 1rem;
+  --text-lg: 1.25rem;
+  --text-xl: 1.375rem;
+  --text-2xl: 2rem;
+  --text-3xl: 2.75rem;
+  --text-title-en: clamp(2.45rem, 5.2vw, 3.6rem);
+  --text-tagline: clamp(1.5rem, 3.2vw, 2.75rem);
+  --text-quip: clamp(1.45rem, 3.1vw, 2.25rem);
+  --text-dialog-title: clamp(1.5rem, 2.8vw, 2.05rem);
+
+  /* 3. Font weights */
+  --weight-regular: 400;
+  --weight-medium: 500;
+  --weight-semibold: 600;
+  --weight-bold: 800;
+
+  /* 4. Line heights */
+  --leading-tight: 1.08;
+  --leading-title: 1.18;
+  --leading-snug: 1.35;
+  --leading-body: 1.6;
+
+  /* 5. Letter spacing */
+  --tracking-body: 0;
+  --tracking-display: -0.012em;
+  --tracking-label: 0.06em;
+
+  /* 6. Font families */
+  --font-body: system-ui, -apple-system, "PingFang SC", "Hiragino Sans GB",
+    "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+  --font-hand: "Ma Shan Zheng", "STKaiti", "KaiTi", cursive;
+  --font-data: ui-monospace, "SFMono-Regular", Consolas, monospace;
+
+  /* 7. Space scale */
+  --space-3xs: 0.125rem;
+  --space-2xs: 0.25rem;
+  --space-xs: 0.375rem;
+  --space-sm: 0.5rem;
+  --space-md: 0.75rem;
+  --space-lg: 1rem;
+  --space-xl: 1.5rem;
+  --space-2xl: 2rem;
+  --space-3xl: 3rem;
+  --space-4xl: 4rem;
+
+  /* 8. Radius scale; sketch roles carry the deliberately uneven ink border. */
+  --radius-xs: 0.25rem;
+  --radius-sm: 0.5rem;
+  --radius-md: 0.75rem;
+  --radius-lg: 1.25rem;
+  --radius-xl: 1.75rem;
+  --radius-pill: 999px;
+  --radius-circle: 50%;
+  --radius-sketch-sm: 0.45rem 0.65rem 0.5rem 0.7rem / 0.65rem 0.45rem 0.7rem 0.5rem;
+  --radius-sketch-md: 0.8rem 1.1rem 0.85rem 1.05rem / 1rem 0.8rem 1.1rem 0.9rem;
+  --radius-sketch-lg: 1.2rem 1.6rem 1.3rem 1.5rem / 1.5rem 1.25rem 1.6rem 1.2rem;
+
+  /* 9. Shadow roles */
+  --shadow-sticker: 0 2px 0 #132c5912;
+  --shadow-card: 0 5px 0 #132c5914;
+  --shadow-dialog: 0 24px 70px #132c5938;
+  --shadow-toast: 0 12px 32px #132c5926;
+  --shadow-focus: 0 0 0 2px #f6fafd, 0 0 0 4px #2764e7;
+
+  /* 10. Border widths */
+  --border-hairline: 1px;
+  --border-ink: 1.5px;
+  --border-focus: 2px;
+
+  /* 11. Motion roles */
+  --motion-duration-feedback: 100ms;
+  --motion-duration-transition: 200ms;
+  --motion-duration-dialog: 300ms;
+  --motion-duration-dot: 1500ms;
+  --motion-duration-quip: 2400ms;
+  --motion-duration-toast: 2800ms;
+  --motion-easing-enter: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --motion-easing-exit: cubic-bezier(0.4, 0, 1, 1);
+  --motion-easing-bounce: cubic-bezier(0.2, 0.8, 0.3, 1.12);
+  --motion-easing-cycle: linear;
+
+  /* 12. Layer order */
+  --z-under: -1;
+  --z-base: 0;
+  --z-scene: 0;
+  --z-rider: 10;
+  --z-fx: 20;
+  --z-hud: 30;
+  --z-modal: 100;
+  --z-toast: 120;
+  --z-text: 1;
+
+  /* 13. Controlled sizes and layout */
+  --size-control: 2.5rem;
+  --size-control-battle: 3rem;
+  --size-touch: 2.75rem;
+  --size-icon-sm: 1.125rem;
+  --size-icon-md: 1.25rem;
+  --size-icon-lg: 1.5rem;
+  --size-logo-height: 4.25rem;
+  --size-logo-height-phone: 2.5rem;
+  --size-title-max: 36rem;
+  --size-hero-max: 44rem;
+  --size-loading-art-max: 50rem;
+  --size-dialog-max: 42rem;
+  --size-dialog-max-phone: 22rem;
+  --size-rule-number: 2.125rem;
+  --size-rule-icon: 2rem;
+  --size-rule-number-phone: 1.75rem;
+  --size-rule-icon-phone: 1.75rem;
+  --size-header-height: 6rem;
+  --size-header-height-phone: 3.5rem;
+  --size-content-max: 80rem;
+  --size-gutter-phone: 1rem;
+  --size-gutter-tablet: 2rem;
+  --size-gutter-desktop: 2rem;
+  --size-page-max: calc(var(--size-content-max) + (2 * var(--size-gutter-desktop)));
+  --size-wave-height: 0.75rem;
+  --size-dot: 0.5rem;
+  --size-hero-phone-height: 18.5rem;
+  --size-loading-art-phone-height: 12.75rem;
+
+  /* 14. Opacity roles (no independent colour-drift scale) */
+  --opacity-muted: 0.62;
+  --opacity-soft: 0.4;
+  --opacity-ghost: 0.16;
+  --opacity-hover: 0.08;
+}

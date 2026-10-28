@@ -1,0 +1,237 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="description" content="Peliarena 鹈鹕大战：同一提示词下的手绘鹈鹕骑行作品盲选。演示模式，8 幅自绘动画示例。">
+  <title>Peliarena · 鹈鹕大战</title>
+  <link rel="icon" href="/web/assets/hand/logo.webp" type="image/webp">
+  <link rel="preload" href="/web/assets/fonts/ma-shan-zheng/ma-shan-zheng-chinese-simplified-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/web/assets/fonts/ma-shan-zheng/face.css">
+  <link rel="stylesheet" href="/web/styles/tokens.css">
+  <link rel="stylesheet" href="/web/styles/base.css">
+  <link rel="stylesheet" href="/web/styles/components.css">
+  <link rel="stylesheet" href="/web/styles/pages.css">
+</head>
+<body>
+  <a class="skip-link" href="#main" data-i18n="a11y.skip">跳到主要内容</a>
+  <div class="app" id="app" data-view="home">
+    <header class="site-header">
+      <a class="brand" href="#/" aria-label="Peliarena 首页" data-i18n-aria="a11y.brandHome">
+        <img class="brand__logo" src="/web/assets/hand/logo.webp" width="302" height="90" alt="Peliarena" data-i18n-alt="a11y.logoAlt">
+      </a>
+      <div class="site-tools">
+        <div class="lang-switch" role="group" aria-label="语言" data-i18n-aria="a11y.language">
+          <button class="lang-switch__btn is-active" type="button" data-lang="zh" lang="zh-CN" aria-pressed="true">中文</button>
+          <span class="lang-switch__divider" aria-hidden="true"></span>
+          <button class="lang-switch__btn" type="button" data-lang="en" lang="en" aria-pressed="false">EN</button>
+        </div>
+        <button class="music-toggle" id="music-toggle" type="button" aria-pressed="false" aria-disabled="true" aria-label="音乐（后续阶段接入）" data-i18n-aria="a11y.music">
+          <svg class="icon icon--md" aria-hidden="true"><use href="/web/assets/hand/icons.svg#icon-music"></use></svg>
+          <span class="music-toggle__track" aria-hidden="true"><span class="music-toggle__knob"></span></span>
+        </button>
+      </div>
+    </header>
+
+    <div class="banner" id="banner" hidden></div>
+
+    <main class="main" id="main" tabindex="-1">
+      <section class="view home" id="view-home" aria-labelledby="home-title">
+        <div class="home__intro">
+          <h1 class="title-lockup" id="home-title">
+            <span class="title-lockup__zh">
+              <img class="title-lockup__img" src="/web/assets/hand/title.webp" width="666" height="275" alt="鹈鹕大战" data-i18n-alt="home.titleAlt">
+            </span>
+            <span class="title-lockup__en" lang="en" data-i18n="home.titleEn">Pelican Battle</span>
+          </h1>
+
+          <p class="tagline">
+            <span class="tagline__text" data-i18n="home.tagline">你来选，谁更会画？</span>
+          </p>
+
+          <ol class="rules-preview" aria-label="玩法要点" data-i18n-aria="home.rulesLabel">
+            <li class="rule-line">
+              <span class="rule-line__num" aria-hidden="true">1</span>
+              <svg class="icon rule-line__icon" aria-hidden="true"><use href="/web/assets/hand/icons.svg#icon-doc"></use></svg>
+              <span class="rule-line__text">
+                <span data-i18n="home.rule1a">同一提示词，</span><span data-count="entries">—</span><span data-i18n="home.rule1b"> 只鹈鹕</span>
+              </span>
+            </li>
+            <li class="rule-line">
+              <span class="rule-line__num" aria-hidden="true">2</span>
+              <svg class="icon rule-line__icon" aria-hidden="true"><use href="/web/assets/hand/icons.svg#icon-hand"></use></svg>
+              <span class="rule-line__text"><span data-i18n="home.rule2a">匿名选择，</span><span class="mark" data-i18n="home.rule2b">赢家原位守擂</span></span>
+            </li>
+            <li class="rule-line">
+              <span class="rule-line__num" aria-hidden="true">3</span>
+              <svg class="icon rule-line__icon" aria-hidden="true"><use href="/web/assets/hand/icons.svg#icon-trophy"></use></svg>
+              <span class="rule-line__text"><span data-i18n="home.rule3a">全部选完，</span><span class="mark" data-i18n="home.rule3b">揭晓你的擂主</span></span>
+            </li>
+          </ol>
+
+          <div class="notice home__notice" id="meta-notice" role="alert" hidden>
+            <svg class="icon icon--sm" aria-hidden="true"><use href="/web/assets/hand/icons.svg#icon-retry"></use></svg>
+            <span id="meta-notice-text" data-i18n="notice.metaFailed">无法读取演示数据，请检查本地服务后重试。</span>
+            <button class="notice__retry" type="button" data-action="retry-meta">
+              <svg class="icon icon--sm" aria-hidden="true"><use href="/web/assets/hand/icons.svg#icon-retry"></use></svg>
+              <span data-i18n="notice.retry">重试</span>
+            </button>
+          </div>
+
+          <div class="home__actions">
+            <button class="btn btn--primary" type="button" id="start-button" data-action="open-rules" disabled>
+              <svg class="icon" aria-hidden="true"><use href="/web/assets/hand/icons.svg#icon-play"></use></svg>
+              <span data-i18n="home.start">开始 PK</span>
+            </button>
+            <a class="btn btn--secondary" href="#/leaderboard">
+              <svg class="icon" aria-hidden="true"><use href="/web/assets/hand/icons.svg#icon-chart"></use></svg>
+              <span data-i18n="home.leaderboard">排行榜</span>
+            </a>
+            <a class="btn btn--secondary" href="#/prompt">
+              <svg class="icon" aria-hidden="true"><use href="/web/assets/hand/icons.svg#icon-bulb"></use></svg>
+              <span data-i18n="home.prompt">提示词</span>
+            </a>
+          </div>
+
+          <p class="home__meta" id="home-meta" hidden>
+            <span class="demo-chip" data-demo-chip data-i18n="demo.badge">演示模式</span>
+            <span id="home-meta-text"></span>
+          </p>
+        </div>
+
+        <figure class="hero">
+          <img class="hero__img" src="/web/assets/hand/hero.webp" width="835" height="792" alt="一只戴蓝色帽子的鹈鹕骑着蓝色自行车，旁边有太阳和 GO 路牌。" data-i18n-alt="home.heroAlt">
+        </figure>
+      </section>
+
+      <section class="view loading" id="view-loading" aria-labelledby="loading-quip" hidden>
+        <img class="loading__art" src="/web/assets/hand/loading.webp" width="1020" height="540" alt="两只鹈鹕正在修理自行车并给轮胎打气。" data-i18n-alt="loading.artAlt">
+        <h1 class="loading__quip" id="loading-quip" data-loading-quip>鹈鹕准备中…</h1>
+        <p class="loading__sub" id="loading-sub" data-i18n="loading.sub">准备本轮作品，请稍等。</p>
+        <p class="loading__demo" id="loading-demo"></p>
+        <div class="loading__error" id="loading-error" hidden>
+          <p class="loading__error-text" id="loading-error-text"></p>
+          <button class="btn btn--primary" type="button" data-action="retry-loading">
+            <span data-i18n="loading.retry">重试</span>
+          </button>
+        </div>
+        <div class="loading-dots" id="loading-dots" aria-hidden="true">
+          <span class="loading-dots__dot"></span>
+          <span class="loading-dots__dot"></span>
+          <span class="loading-dots__dot"></span>
+        </div>
+        <p class="sr-only" role="status" data-i18n="loading.status">正在读取演示数据并准备本轮。</p>
+      </section>
+
+      <section class="view placeholder" id="view-placeholder" aria-labelledby="placeholder-title" hidden>
+        <div class="placeholder__scene" aria-hidden="true">
+          <img src="/web/assets/hand/scene.svg" width="1200" height="600" alt="">
+        </div>
+        <div class="placeholder__card">
+          <p class="placeholder__eyebrow" id="placeholder-eyebrow" data-i18n="placeholder.badge">开发中</p>
+          <h1 class="placeholder__title" id="placeholder-title">对战页正在准备中</h1>
+          <p class="placeholder__body" id="placeholder-body">规则与加载已完成；持久化盲选对战将在下一阶段接入。当前不会记录任何成绩。</p>
+          <p class="placeholder__body"><span class="demo-chip" data-demo-chip data-i18n="demo.badge">演示模式</span></p>
+          <div class="placeholder__actions">
+            <a class="btn btn--primary" href="#/">
+              <svg class="icon" aria-hidden="true"><use href="/web/assets/hand/icons.svg#icon-arrow-left"></use></svg>
+              <span data-i18n="placeholder.back">回首页</span>
+            </a>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <svg class="wave-rule" aria-hidden="true"><use href="/web/assets/hand/icons.svg#icon-wave"></use></svg>
+      <div class="site-footer__default site-footer__inner">
+        <div class="site-footer__note">
+          <p class="site-footer__motto">
+            <span class="pelican-mark" role="img" aria-label="鹈鹕标志" data-i18n-aria="a11y.pelicanMark"></span>
+            <span data-i18n="footer.motto">看作品，不看名气。</span>
+          </p>
+          <span class="site-footer__demo" id="footer-demo" data-i18n="footer.demoFallback">演示模式 · 自绘示例</span>
+        </div>
+        <div class="site-footer__actions">
+          <button class="link-quiet" type="button" data-action="open-contact">
+            <span data-i18n="footer.contact">联系我们</span>
+            <svg class="icon icon--sm" aria-hidden="true"><use href="/web/assets/hand/icons.svg#icon-mail"></use></svg>
+          </button>
+        </div>
+      </div>
+      <div class="site-footer__loading">
+        <p class="site-footer__note">
+          <span class="pelican-mark" role="img" aria-label="鹈鹕标志" data-i18n-aria="a11y.pelicanMark"></span>
+          <span data-i18n="footer.loadingJoke">个别选手坚持认为自己会飞。</span>
+        </p>
+        <a class="site-footer__back" href="#/" data-action="cancel-loading">
+          <svg class="icon icon--sm" aria-hidden="true"><use href="/web/assets/hand/icons.svg#icon-arrow-left"></use></svg>
+          <span data-i18n="footer.backHome">返回首页</span>
+        </a>
+      </div>
+    </footer>
+  </div>
+
+  <dialog class="dialog" id="rules-dialog" aria-labelledby="rules-title">
+    <div class="dialog__paper">
+      <button class="dialog__close" type="button" data-close-dialog aria-label="关闭规则" data-i18n-aria="rules.close">
+        <svg class="icon icon--lg" aria-hidden="true"><use href="/web/assets/hand/icons.svg#icon-close"></use></svg>
+      </button>
+      <p class="dialog__eyebrow" data-i18n="rules.eyebrow">开骑之前</p>
+      <h2 class="dialog__title" id="rules-title" data-i18n="rules.title">开骑前，记住三件事</h2>
+      <span class="dialog__brush" aria-hidden="true"></span>
+      <ol class="rules-list">
+        <li class="rule-row">
+          <span class="rule-row__num" aria-hidden="true">1</span>
+          <svg class="icon rule-row__icon" aria-hidden="true"><use href="/web/assets/hand/icons.svg#icon-doc"></use></svg>
+          <span class="rule-row__text" data-i18n="rules.rule1">选出你觉得画得更好的鹈鹕。</span>
+        </li>
+        <li class="rule-row">
+          <span class="rule-row__num" aria-hidden="true">2</span>
+          <svg class="icon rule-row__icon" aria-hidden="true"><use href="/web/assets/hand/icons.svg#icon-hand"></use></svg>
+          <span class="rule-row__text" data-i18n="rules.rule2">赢家原位留下，输家揭晓，新选手自动补位。</span>
+        </li>
+        <li class="rule-row">
+          <span class="rule-row__num" aria-hidden="true">3</span>
+          <svg class="icon rule-row__icon" aria-hidden="true"><use href="/web/assets/hand/icons.svg#icon-trophy"></use></svg>
+          <span class="rule-row__text">
+            <span data-i18n="rules.rule3a">一轮 </span><span data-count="entries">—</span><span data-i18n="rules.rule3b"> 只鹈鹕，共 </span><span data-count="matches">—</span><span data-i18n="rules.rule3c"> 次选择。</span>
+          </span>
+        </li>
+      </ol>
+      <p class="dialog__tip">
+        <svg class="icon icon--sm" aria-hidden="true"><use href="/web/assets/hand/icons.svg#icon-bulb"></use></svg>
+        <span data-i18n="rules.tip">对战中不显示模型名称。</span>
+      </p>
+      <p class="dialog__lead" id="rules-demo"></p>
+      <div class="dialog__actions">
+        <button class="btn btn--primary btn--wide" type="button" data-action="confirm-rules">
+          <span data-i18n="rules.confirm">知道了，开战</span>
+          <svg class="icon" aria-hidden="true"><use href="/web/assets/hand/icons.svg#icon-arrow-right"></use></svg>
+        </button>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog class="dialog dialog--small" id="contact-dialog" aria-labelledby="contact-title">
+    <div class="dialog__paper">
+      <button class="dialog__close" type="button" data-close-dialog aria-label="关闭联系信息" data-i18n-aria="dialog.contact.close">
+        <svg class="icon icon--lg" aria-hidden="true"><use href="/web/assets/hand/icons.svg#icon-close"></use></svg>
+      </button>
+      <p class="dialog__eyebrow" data-i18n="footer.contactEyebrow">联系</p>
+      <h2 class="dialog__title" id="contact-title" data-i18n="dialog.contact.title">联系我们</h2>
+      <span class="dialog__brush" aria-hidden="true"></span>
+      <p class="dialog__body" id="contact-status" data-i18n="dialog.contact.pending">联系邮箱待配置，暂不展示虚构地址。</p>
+      <p class="dialog__body" id="contact-email-wrap" hidden>
+        <a id="contact-email" href="#"></a>
+      </p>
+    </div>
+  </dialog>
+
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+  <noscript>
+    <p class="notice">此演示需要启用 JavaScript 才能读取本地演示数据。</p>
+  </noscript>
+  <script type="module" src="/web/app.mjs"></script>
+</body>
+</html>
