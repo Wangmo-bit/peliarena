@@ -2231,6 +2231,10 @@ html[lang="en"] .dialog__title--art .art-title__text {
 }
 
 @media (max-width: 48rem) {
+  .app[data-view="result"] .main {
+    padding-bottom: 0;
+  }
+
   .result {
     padding-block: 0 var(--space-lg);
   }
@@ -3095,6 +3099,10 @@ html[lang="en"] .dialog__title--art .art-title__text {
     padding: var(--space-sm) var(--space-md);
   }
 
+  .result__name {
+    font-size: var(--text-2xl);
+  }
+
   .result__stat strong {
     font-size: var(--text-2xl);
   }
@@ -3107,10 +3115,6 @@ html[lang="en"] .dialog__title--art .art-title__text {
   .result__action .btn {
     width: 100%;
     min-width: 0;
-  }
-
-  .entry-detail__facts dt {
-    font-size: var(--text-sm);
   }
 
   .entry-detail__facts dd {
@@ -3131,5 +3135,31 @@ html[lang="en"] .dialog__title--art .art-title__text {
   .music-toggle__knob,
   .leaderboard__detail {
     transition: none;
+  }
+}
+
+@media (max-width: 25rem) {
+  .result__stage .result__art {
+    max-height: 14.25rem;
+  }
+}
+
+/* Battle keeps the shared header exit without squeezing language/music on
+   narrow phones. The compact rules are scoped to the battle view, so the home
+   header keeps its approved logo/icon scale. */
+@media (max-width: 25rem) {
+  .app[data-view="battle"] .site-header {
+    gap: var(--space-sm);
+    padding-inline: var(--space-md);
+  }
+
+  .app[data-view="battle"] .brand__logo {
+    height: 2rem;
+  }
+}
+
+@media (max-width: 24rem) {
+  .app[data-view="battle"] .music-toggle .icon {
+    display: none;
   }
 }
