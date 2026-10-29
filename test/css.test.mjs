@@ -248,4 +248,8 @@ test("v1.7 feedback keeps current-only prompt UI, generated icons and a readable
   );
   assert.doesNotMatch(components, /--size-icon-lg\) - var\(--size-icon-sm\) - var\(--space-xs\)/);
   assert.match(components, /\.music-toggle\s*\{[\s\S]*?min-height:\s*var\(--size-touch\)/);
+  assert.doesNotMatch(
+    feedbackCss,
+    /\.app\[data-view="battle"\] \.music-toggle \.icon\s*\{[\s\S]*?display:\s*none/
+  );
 });
