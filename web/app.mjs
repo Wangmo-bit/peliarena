@@ -18,6 +18,7 @@ import { applyAudioConfig, initAudio, refreshAudioCopy } from "./audio.mjs";
 import {
   $,
   $$,
+  artworkUrl,
   openDialog,
   closeDialog,
   wireDialogs,
@@ -62,10 +63,8 @@ const state = {
   shareSeq: 0,
   shareRenderSeq: 0,
   shareCreateSeq: 0,
-  leaderboardVersion: null,
   leaderboardData: null,
   entryData: null,
-  promptVersion: null,
   shareToken: null,
   shareSnapshot: null,
   shareOutput: null,
@@ -94,10 +93,8 @@ const loadingError = $("#loading-error");
 const loadingErrorText = $("#loading-error-text");
 const promptDialog = $("#prompt-dialog");
 const entryDialog = $("#entry-dialog");
-const promptVersion = $("#prompt-version");
 const promptText = $("#prompt-text");
 const promptNote = $("#prompt-note");
-const leaderboardVersion = $("#leaderboard-version");
 const shareCard = $("#share-card");
 const sharePreview = $("#share-preview");
 const sharePending = $("#share-pending");
@@ -205,6 +202,30 @@ function metaIsLive() {
   return state.meta?.mode === "live";
 }
 
+/* versions[0] is the one current prompt/leaderboard/start source for the whole
+   site. Historical versions stay in the catalogue and API for old sessions and
+   shares, but the UI never grows a history selector again. */
+function currentVersion() {
+  return state.meta?.versions?.[0] ?? null;
+}
+
+/* The UI branch removes these legacy controls. Hide them here as well so this
+   build also behaves without the old version pickers if it runs on stale DOM. */
+function hideLegacyVersionPanels() {
+  for (const select of $$("#leaderboard-version")) {
+    const panel = select.closest(".leaderboard__filter") ?? select;
+    if (panel instanceof HTMLElement) panel.remove();
+  }
+  for (const select of $$("#prompt-version")) {
+    const panel = select.closest(".prompt__meta") ?? select;
+    if (panel instanceof HTMLElement) panel.remove();
+  }
+  const promptCurrent = $("#prompt-current");
+  if (promptCurrent instanceof HTMLElement) promptCurrent.remove();
+  const resultVersion = $("#result-version");
+  if (resultVersion instanceof HTMLElement) resultVersion.remove();
+}
+
 function renderMetaDependent() {
   const entries = entryCount();
   const matches = matchCount();
@@ -234,21 +255,24 @@ function renderMetaDependent() {
       : "";
   }
 
-  const rulesDemo = $("#rules-demo");
-  if (rulesDemo) {
-    rulesDemo.hidden = !ready;
-    rulesDemo.textContent = ready ? t(live ? "rules.live" : "rules.demo", { entries, matches }) : "";
+  // No badges, labels or notes keep saying "demo". The data identity stays in
+  // the catalogue/API and old share snapshots; the public page shows counts.
+  for (const chip of $$("[data-demo-chip]")) {
+    chip.textContent = "";
+    chip.hidden = true;
   }
 
-  for (const chip of $$("[data-demo-chip]")) {
-    chip.textContent = t("demo.badge");
-    chip.hidden = live;
+  const rulesNote = $("#rules-demo");
+  if (rulesNote) {
+    rulesNote.textContent = "";
+    rulesNote.hidden = true;
   }
 
   if (loadingDemo) {
     loadingDemo.textContent = ready
       ? t(live ? "loading.live" : "loading.demo", { entries })
       : t("loading.demoPending");
+    loadingDemo.hidden = !ready;
   }
 
   const loadingStatus = $("#loading-status");
@@ -258,12 +282,16 @@ function renderMetaDependent() {
 
   const resultNote = $("#result-note-text");
   if (resultNote) {
-    resultNote.textContent = t(live ? "result.noteLive" : "result.note");
+    const note = live ? t("result.noteLive") : "";
+    resultNote.textContent = note;
+    resultNote.hidden = !note;
   }
 
   const leaderboardNote = $("#leaderboard-note-text");
   if (leaderboardNote) {
-    leaderboardNote.textContent = t(live ? "leaderboard.demoLive" : "leaderboard.demo");
+    const note = live ? t("leaderboard.demoLive") : "";
+    leaderboardNote.textContent = note;
+    leaderboardNote.hidden = !note;
   }
 
   if (state.metaProblem) {
@@ -328,10 +356,7 @@ function storeMeta(meta) {
   renderContact();
   renderBanner();
   syncMusicConfig();
-  if (!state.leaderboardVersion) {
-    state.leaderboardVersion = meta.versions[0]?.id ?? null;
-  }
-  if (!state.promptVersion) state.promptVersion = meta.versions[0]?.id ?? null;
+  hideLegacyVersionPanels();
 }
 
 async function loadMeta({ force = false } = {}) {
@@ -492,39 +517,15 @@ function syncMusicConfig() {
   applyAudioConfig(state.meta?.config?.music ?? null);
 }
 
-function fillVersionSelect(select, selected, { withLabel = false } = {}) {
-  if (!(select instanceof HTMLSelectElement)) return;
-  select.replaceChildren();
-  const versions = state.meta?.versions ?? [];
-  for (const version of versions) {
-    const option = document.createElement("option");
-    option.value = version.id;
-    option.textContent = withLabel
-      ? t("version.option", { version: version.id })
-      : versionLabel(version.id);
-    select.append(option);
-  }
-  const fallback = versions[0]?.id ?? "";
-  select.value = versions.some((version) => version.id === selected) ? selected : fallback;
-}
-
 function renderPrompt() {
+  hideLegacyVersionPanels();
   if (!(promptText instanceof HTMLTextAreaElement)) return;
-  const versions = state.meta?.versions ?? [];
-  if (versions.length === 0) {
-    promptText.value = "";
-    return;
-  }
-  if (!versions.some((version) => version.id === state.promptVersion)) {
-    state.promptVersion = versions[0].id;
-  }
-  fillVersionSelect(promptVersion, state.promptVersion, { withLabel: true });
-  const version = versions.find((item) => item.id === state.promptVersion) ?? versions[0];
-  promptText.value = version.prompt;
+  const version = currentVersion();
+  promptText.value = version?.prompt ?? "";
   if (promptNote) {
-    promptNote.textContent = t(
-      state.meta?.mode === "demo" ? "prompt.demoNote" : "prompt.liveNote"
-    );
+    const note = state.meta?.mode === "live" ? t("prompt.liveNote") : "";
+    promptNote.textContent = note;
+    promptNote.hidden = !note;
   }
 }
 
@@ -579,7 +580,7 @@ function renderLeaderboard() {
   const rows = $("#leaderboard-rows");
   if (!(rows instanceof HTMLElement)) return;
   const data = state.leaderboardData;
-  fillVersionSelect(leaderboardVersion, state.leaderboardVersion);
+  hideLegacyVersionPanels();
   if (!data) {
     rows.replaceChildren();
     return;
@@ -599,7 +600,7 @@ function renderLeaderboard() {
     const artCell = document.createElement("td");
     const image = document.createElement("img");
     image.className = "leaderboard__art";
-    image.src = entry.artUrl;
+    image.src = artworkUrl(entry.artUrl);
     image.alt = t("leaderboard.artAlt", { name: entry.name });
     image.loading = "lazy";
     artCell.append(image);
@@ -610,11 +611,13 @@ function renderLeaderboard() {
     name.textContent = entry.name;
     const sub = document.createElement("span");
     sub.className = "leaderboard__sub";
-    sub.textContent =
-      entry.kind === "self-drawn-demo"
-        ? t("leaderboard.demoKind")
-        : [entry.provider, entry.harness, entry.harnessVersion].filter(Boolean).join(" · ") ||
-          t("entry.notRecorded");
+    const facts = [entry.provider, entry.harness, entry.harnessVersion].filter(Boolean).join(" · ");
+    if (entry.kind === "self-drawn-demo" || !facts) {
+      sub.hidden = true;
+      sub.textContent = "";
+    } else {
+      sub.textContent = facts;
+    }
     nameCell.append(name, sub);
 
     const winsCell = document.createElement("td");
@@ -665,18 +668,18 @@ function renderLeaderboard() {
   }
   const meta = $("#leaderboard-meta");
   if (meta) {
-    meta.textContent = t("leaderboard.statsAt", {
-      statsAt: formatDate(data.statsAt),
-      baseline: data.baselineDate
-    });
+    meta.hidden = false;
+    meta.textContent = t("leaderboard.statsAt", { statsAt: formatDate(data.statsAt) });
   }
 }
 
 async function loadLeaderboard(versionId) {
   const sequence = ++state.leaderboardSeq;
-  state.leaderboardVersion = versionId;
   const meta = $("#leaderboard-meta");
-  if (meta) meta.textContent = t("leaderboard.loading");
+  if (meta) {
+    meta.hidden = false;
+    meta.textContent = t("leaderboard.loading");
+  }
   try {
     const data = await getLeaderboard(versionId);
     if (sequence !== state.leaderboardSeq) return;
@@ -699,10 +702,12 @@ async function openLeaderboard() {
       return;
     }
   }
-  const versions = state.meta?.versions ?? [];
-  if (!state.leaderboardVersion) state.leaderboardVersion = versions[0]?.id ?? null;
-  if (!state.leaderboardVersion) return;
-  await loadLeaderboard(state.leaderboardVersion);
+  const version = currentVersion();
+  if (!version) {
+    showToast(t("leaderboard.unavailable"));
+    return;
+  }
+  await loadLeaderboard(version.id);
 }
 
 function renderEntryDetail(data) {
@@ -711,7 +716,7 @@ function renderEntryDetail(data) {
   if (!entry) return;
   const art = $("#entry-art");
   if (art instanceof HTMLImageElement) {
-    art.src = entry.artUrl;
+    art.src = artworkUrl(entry.artUrl);
     art.alt = t("leaderboard.artAlt", { name: entry.name });
   }
   const set = (id, value) => {
@@ -729,10 +734,12 @@ function renderEntryDetail(data) {
   set("#entry-version", versionLabel(entry.versionId));
   set("#entry-wins", data.stats ? String(data.stats.wins) : "—");
   set("#entry-losses", data.stats ? String(data.stats.losses) : "—");
-  set(
-    "#entry-note",
-    t(data.entry.kind === "self-drawn-demo" ? "entry.demoNote" : "entry.liveNote")
-  );
+  const note = $("#entry-note");
+  if (note) {
+    const text = data.entry.kind === "self-drawn-demo" ? "" : t("entry.liveNote");
+    note.textContent = text;
+    note.hidden = !text;
+  }
 }
 
 /* A detail request is only allowed to render while it is still the newest
@@ -767,10 +774,11 @@ function resetResultView() {
   }
   const artError = $("#result-art-error");
   if (artError instanceof HTMLElement) artError.hidden = true;
-  for (const id of ["#result-sub", "#result-wins", "#result-rank", "#result-version"]) {
+  for (const id of ["#result-sub", "#result-wins", "#result-rank"]) {
     const node = $(id);
     if (node) node.textContent = id === "#result-wins" || id === "#result-rank" ? "—" : "";
   }
+  hideLegacyVersionPanels();
 }
 
 function renderResult(session) {
@@ -788,7 +796,7 @@ function renderResult(session) {
   if (name) name.textContent = champion.name;
   if (art instanceof HTMLImageElement) {
     art.hidden = false;
-    art.src = champion.artUrl;
+    art.src = artworkUrl(champion.artUrl);
     art.alt = t("result.artAlt", { name: champion.name });
   }
   const artError = $("#result-art-error");
@@ -805,20 +813,16 @@ function renderResult(session) {
   };
   set("#result-wins", result ? String(result.roundWins) : "—");
   set("#result-rank", result?.siteRank ? String(result.siteRank) : "—");
-  set(
-    "#result-version",
-    result
-      ? t("result.facts", {
-          version: versionLabel(session.versionId),
-          date: formatDate(result.statsAt)
-        })
-      : t("result.version", { version: versionLabel(session.versionId) })
-  );
   const live =
     state.metaStatus === "ready"
       ? metaIsLive()
       : champion.kind === "model-generated";
-  set("#result-note-text", t(live ? "result.noteLive" : "result.note"));
+  const resultNote = $("#result-note-text");
+  if (resultNote) {
+    const note = live ? t("result.noteLive") : "";
+    resultNote.textContent = note;
+    resultNote.hidden = !note;
+  }
   const share = document.querySelector('[data-action="share-result"]');
   if (share instanceof HTMLButtonElement) share.disabled = false;
 }
@@ -1157,7 +1161,14 @@ function resetLoadingUI() {
   if (loadingDots) loadingDots.hidden = false;
   if (loadingSub) loadingSub.hidden = false;
   if (loadingQuip) loadingQuip.hidden = false;
-  if (loadingDemo) loadingDemo.hidden = false;
+  if (loadingDemo) {
+    const entries = entryCount();
+    loadingDemo.hidden = entries === null;
+    loadingDemo.textContent =
+      entries === null
+        ? ""
+        : t(metaIsLive() ? "loading.live" : "loading.demo", { entries });
+  }
 }
 
 function showLoadingError(error) {
@@ -1197,7 +1208,7 @@ function preloadArtwork(token) {
     };
     image.addEventListener("load", () => void finish());
     image.addEventListener("error", () => void finish(new Error("artwork request failed")));
-    image.src = `/api/art/${encodeURIComponent(token)}`;
+    image.src = artworkUrl(`/api/art/${encodeURIComponent(token)}`);
     if (image.complete) queueMicrotask(() => void finish());
   });
 }
@@ -1394,21 +1405,6 @@ function bindEvents() {
     }
   });
 
-  if (leaderboardVersion instanceof HTMLSelectElement) {
-    leaderboardVersion.addEventListener("change", () => {
-      state.entrySeq += 1;
-      state.leaderboardVersion = leaderboardVersion.value;
-      void loadLeaderboard(leaderboardVersion.value);
-    });
-  }
-
-  if (promptVersion instanceof HTMLSelectElement) {
-    promptVersion.addEventListener("change", () => {
-      state.promptVersion = promptVersion.value;
-      renderPrompt();
-    });
-  }
-
   if (promptDialog instanceof HTMLDialogElement) {
     promptDialog.addEventListener("close", () => {
       if (state.route?.name === "prompt") navigate("#/", { replace: true });
@@ -1481,6 +1477,8 @@ function init() {
   }
   wireDialogs();
   initI18n();
+  refreshAudioCopy(t);
+  hideLegacyVersionPanels();
   bindEvents();
   route();
   void loadMeta().catch(() => {

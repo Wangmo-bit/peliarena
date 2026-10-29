@@ -92,6 +92,31 @@ export function wireDialogs() {
   }
 }
 
+/* Every same-origin artwork URL gets one fixed, non-identifying revision query.
+   The server serves artwork with a one-year immutable cache; after an SVG
+   update an old browser could otherwise keep showing the old drawing for the
+   same token. The query changes the cache key only — tokens, snapshots and
+   server DTOs are untouched. */
+export const ARTWORK_REVISION = "feedback-v17";
+
+export function artworkUrl(source) {
+  if (typeof source !== "string" || source.trim() === "") return source;
+  let url;
+  try {
+    url = new URL(source, window.location.href);
+  } catch {
+    return source;
+  }
+  if (url.origin !== window.location.origin) return source;
+  const isArtwork =
+    url.pathname.startsWith("/api/art/") ||
+    /^\/api\/entries\/[^/]+\/art$/.test(url.pathname);
+  if (!isArtwork) return source;
+  url.searchParams.set("artrev", ARTWORK_REVISION);
+  if (source.startsWith("/")) return `${url.pathname}${url.search}${url.hash}`;
+  return url.href;
+}
+
 export function prefersReducedMotion() {
   return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }

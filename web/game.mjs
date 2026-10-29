@@ -4,7 +4,7 @@
    Votes stay locked until both artwork images have loaded/decoded. */
 
 import { getSession, vote as sendVote } from "./api.mjs";
-import { durationFromToken } from "./ui.mjs";
+import { artworkUrl, durationFromToken } from "./ui.mjs";
 
 export class BattleController {
   constructor({ t, onComplete, onError }) {
@@ -31,6 +31,7 @@ export class BattleController {
     this.timers = new Set();
     this.retryMode = null;
     this.pendingEntrySide = null;
+    this.pendingPreload = null;
 
     for (const button of this.voteButtons) {
       if (!(button instanceof HTMLButtonElement)) continue;
@@ -48,6 +49,7 @@ export class BattleController {
 
   async load(sessionId) {
     const epoch = ++this.epoch;
+    this.cancelPreload();
     this.locked = true;
     this.pendingEntrySide = null;
     this.hideRetry();
@@ -71,6 +73,8 @@ export class BattleController {
   async renderSession(session, { epoch = this.epoch } = {}) {
     if (!session?.pair) throw new Error("active session has no pair");
     if (epoch !== this.epoch) return false;
+    this.cancelPreload();
+    this.hideRetry();
     this.session = session;
     this.updateProgress(session);
     for (const side of [0, 1]) {
@@ -110,7 +114,7 @@ export class BattleController {
     image.draggable = false;
     image.dataset.token = token;
     image.dataset.ready = "false";
-    image.src = `/api/art/${encodeURIComponent(token)}`;
+    image.src = artworkUrl(`/api/art/${encodeURIComponent(token)}`);
     art.replaceChildren(image);
     this.images[side] = image;
     return image;
@@ -251,37 +255,67 @@ export class BattleController {
     slot.classList.add("is-defeated");
     this.setStatus(this.t("battle.revealStatus"));
 
-    await this.wait(durationFromToken("--motion-duration-defeat", 1500), epoch);
+    /* The next challenger token is already known. Warm its real anonymous
+       image in parallel with the 1100ms loser reveal, but do not insert it
+       into the losing slot until the reveal ends. The winning image is never
+       touched: same node, src, rectangle and running SVG animation. */
+    const nextPair = nextSession.status === "complete" ? null : nextSession.pair;
+    const loserToken = nextPair
+      ? loserSide === 0
+        ? nextPair.left.token
+        : nextPair.right.token
+      : null;
+    const preload =
+      nextPair && loserToken ? this.startPreload(loserSide, loserToken, epoch) : null;
+
+    await this.wait(durationFromToken("--motion-duration-defeat", 1100), epoch);
     if (epoch !== this.epoch) return;
 
     if (nextSession.status === "complete") {
+      this.pendingPreload = null;
       this.onComplete(nextSession);
       return;
     }
-
-    const pair = nextSession.pair;
-    if (!pair) {
+    if (!nextPair || !loserToken) {
       this.onError?.(new Error("next pair is missing"), "vote");
       return;
     }
-    const loserToken = loserSide === 0 ? pair.left.token : pair.right.token;
-    this.matchId = pair.matchId;
+
+    this.matchId = nextPair.matchId;
     this.pendingEntrySide = loserSide;
-    const image = this.replaceImage(loserSide, loserToken);
+
     let ready = false;
-    try {
-      await this.waitForImage(image, epoch);
-      ready = true;
-    } catch {
-      ready = false;
+    if (preload) {
+      if (!preload.done) {
+        /* A slow image keeps the vote buttons locked and exposes a clear retry
+           instead of silently waiting or allowing a blank-image vote. */
+        this.showRetry("art");
+        this.setStatus(this.t("battle.artLoading"));
+      }
+      const image = await preload.promise;
+      if (epoch !== this.epoch || preload.cancelled) return;
+      if (image) ready = this.installPreloaded(loserSide, preload);
     }
-    if (epoch !== this.epoch) return;
+
+    if (!ready) {
+      this.replaceImage(loserSide, loserToken);
+      this.showRetry("art");
+      this.setStatus(this.t("battle.artLoading"));
+      try {
+        await this.waitForImage(this.images[loserSide], epoch);
+        ready = true;
+      } catch {
+        ready = false;
+      }
+    }
+    if (epoch !== this.epoch || preload?.cancelled) return;
     if (!ready) {
       this.showRetry("art");
       this.setStatus(this.t("battle.artFailed"));
       return;
     }
 
+    this.hideRetry();
     reveal.hidden = true;
     slot.classList.remove("is-defeated");
     slot.classList.add("is-entering");
@@ -290,9 +324,57 @@ export class BattleController {
     if (epoch !== this.epoch) return;
     slot.classList.remove("is-entering");
     this.pendingEntrySide = null;
+    this.pendingPreload = null;
     this.locked = false;
     this.setButtonsDisabled(false);
     this.setStatus("");
+  }
+
+  startPreload(side, token, epoch) {
+    const record = {
+      side,
+      token,
+      cancelled: false,
+      done: false,
+      image: null,
+      promise: null
+    };
+    const image = document.createElement("img");
+    image.className = "rider__img";
+    image.alt = this.t("battle.anonymousArt");
+    image.decoding = "async";
+    image.draggable = false;
+    image.dataset.token = token;
+    image.dataset.ready = "false";
+    image.src = artworkUrl(`/api/art/${encodeURIComponent(token)}`);
+    record.image = image;
+    record.promise = this.waitForImage(image, epoch)
+      .then(() => image)
+      .catch(() => null)
+      .finally(() => {
+        record.done = true;
+      });
+    this.pendingPreload = record;
+    return record;
+  }
+
+  installPreloaded(side, record) {
+    const art = this.arts[side];
+    if (!art || !record?.image) return false;
+    record.image.className = "rider__img";
+    record.image.alt = this.t("battle.anonymousArt");
+    record.image.dataset.token = record.token;
+    record.image.dataset.ready = "true";
+    art.replaceChildren(record.image);
+    this.images[side] = record.image;
+    return true;
+  }
+
+  cancelPreload() {
+    if (this.pendingPreload) {
+      this.pendingPreload.cancelled = true;
+      this.pendingPreload = null;
+    }
   }
 
   async retry() {
@@ -310,6 +392,7 @@ export class BattleController {
 
   async retryArtwork() {
     if (!this.session?.pair) return;
+    this.cancelPreload();
     const epoch = this.epoch;
     this.hideRetry();
     this.locked = true;
@@ -413,6 +496,7 @@ export class BattleController {
 
   stop() {
     this.epoch += 1;
+    this.cancelPreload();
     this.locked = true;
     this.pendingEntrySide = null;
     this.hideRetry();
