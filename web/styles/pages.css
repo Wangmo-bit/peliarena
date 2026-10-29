@@ -3174,3 +3174,176 @@ html[lang="en"] .dialog__title--art .art-title__text {
     height: 1.75rem;
   }
 }
+
+/* v1.8 second-round layout pass — desktop first-screen composition, bilingual
+   home rhythm, readable English running copy and a share preview bounded by
+   the real CSS viewport height. Type/layout only: no artwork, copy, data or
+   interaction is replaced here. */
+
+/* The Chinese brush title is an artwork image; the English title is ordinary
+   text and now uses the body face. Keeping the title lockup at the artwork's
+   aspect ratio holds the tagline/rules/actions on the same line in both
+   languages instead of letting a one-line English title pull everything up. */
+.title-lockup {
+  display: flex;
+  align-items: center;
+  aspect-ratio: 666 / 275;
+}
+
+.title-lockup__en {
+  width: 100%;
+  font-family: var(--font-body);
+  font-size: var(--text-title-en);
+  font-weight: var(--weight-bold);
+  letter-spacing: var(--tracking-display);
+  line-height: var(--leading-tight);
+}
+
+.tagline {
+  font-family: var(--font-body);
+  font-size: var(--text-2xl);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-title);
+}
+
+.tagline__text {
+  text-wrap: balance;
+  word-break: keep-all;
+}
+
+/* English page/dialog/share titles, footer motto and short quips previously
+   inherited the Chinese brush face. Keep the hand-drawn scene, artwork and
+   Chinese display titles, but render running English in the readable body
+   face at its existing token size. */
+html[lang="en"] .page-title,
+html[lang="en"] .art-title__text,
+html[lang="en"] .dialog__title,
+html[lang="en"] .loading__quip,
+html[lang="en"] .rider-slot__reveal-kicker,
+html[lang="en"] .site-footer__motto {
+  font-family: var(--font-body);
+  font-weight: var(--weight-semibold);
+  letter-spacing: var(--tracking-body);
+}
+
+/* Share return link added by the UI branch. Only spacing/typography live here;
+   whether it is visible in non-share views stays in components.css. */
+.site-header .share-home {
+  align-items: center;
+  gap: var(--space-2xs);
+  color: var(--color-ink-soft);
+  font-size: var(--text-sm);
+  white-space: nowrap;
+}
+
+@media (min-width: 48rem) {
+  /* Battle: the fixed 26rem stage plus generous 2rem gaps pushed the queue and
+     vote row below short laptops. The stage now follows the real viewport
+     height (still object-fit: contain, never cropped), the gaps tighten and
+     the 48px vote row plus queue stay in the first screen. */
+  .battle {
+    gap: var(--space-md);
+    padding-block: var(--space-sm) var(--space-lg);
+  }
+
+  .battle__top {
+    gap: var(--space-sm);
+  }
+
+  .arena {
+    min-height: 0;
+  }
+
+  .rider-slot {
+    gap: var(--space-md);
+  }
+
+  .rider-slot__stage {
+    height: clamp(16rem, calc(100svh - 23rem), var(--size-battle-stage));
+  }
+
+  .arena__scene {
+    height: 100%;
+  }
+
+  .battle__footer {
+    gap: var(--space-2xs);
+  }
+
+  .battle__queue {
+    padding-block: 0;
+  }
+
+  .queue__rider {
+    width: calc(var(--size-icon-lg) * 1.35);
+    height: calc(var(--size-icon-lg) * 1.35);
+  }
+
+  /* Share: width derives from the height left after the header, download and
+     QR panel, so the complete 5:7 card and every action fit short screens.
+     The 34rem cap keeps the 1440×900 card near its previous size. */
+  .share__card {
+    max-width: min(34rem, calc((100svh - 11rem) * 5 / 7));
+  }
+}
+
+/* Phones keep the generous 42svh battle stage and scroll normally. The share
+   card still uses the full width; only short viewports cap its height. */
+@media (max-width: 48rem) {
+  .share__card {
+    max-width: min(100%, calc((100svh - 12rem) * 5 / 7));
+  }
+}
+
+/* Short laptops: the 5:7 preview already shrinks with the viewport, but the
+   Chinese share title artwork would otherwise keep the right column too tall
+   for the statistics line. Scale the title artwork (never crop it) and tighten
+   the panel gaps only below 45rem viewport height. */
+@media (min-width: 48rem) and (max-height: 45rem) {
+  .share__heading .art-title--share-desktop {
+    width: min(100%, 34rem);
+  }
+
+  .share__panel {
+    gap: var(--space-xs);
+  }
+
+  .share__meta {
+    margin-top: var(--space-sm);
+  }
+}
+
+/* Phones with the share header return link: keep the link, language switch and
+   music control on one line without pushing the language/music controls out of
+   the viewport. The compact logo mirrors the existing battle-view treatment;
+   flex-wrap is a safety net for longer translations/real HTML. */
+@media (max-width: 28rem) {
+  .app[data-view="share"] .site-header {
+    flex-wrap: wrap;
+    gap: var(--space-sm);
+    padding-inline: var(--space-md);
+  }
+
+  .app[data-view="share"] .brand__logo {
+    height: 2rem;
+  }
+
+  .app[data-view="share"] .site-tools {
+    gap: var(--space-2xs);
+  }
+}
+
+@media (max-width: 22.5rem) {
+  .app[data-view="share"] .site-header {
+    gap: var(--space-xs);
+    padding-inline: var(--space-sm);
+  }
+
+  .app[data-view="share"] .brand__logo {
+    height: 1.75rem;
+  }
+
+  .app[data-view="share"] .site-tools {
+    gap: var(--space-3xs);
+  }
+}
