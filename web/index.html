@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="description" content="Peliarena 鹈鹕大战：同一提示词下的手绘鹈鹕骑行作品盲选。演示模式，8 幅自绘动画示例。">
+  <meta name="description" content="Peliarena 鹈鹕大战：同一提示词下的手绘鹈鹕骑行作品盲选，选出你心中的擂主。">
   <title>Peliarena · 鹈鹕大战</title>
   <link rel="icon" href="/web/assets/hand/logo.webp" type="image/webp">
   <link rel="preload" href="/web/assets/fonts/ma-shan-zheng/ma-shan-zheng-chinese-simplified-400-normal.woff2" as="font" type="font/woff2" crossorigin>
@@ -30,6 +30,10 @@
           <svg class="icon icon--md" aria-hidden="true"><use href="/web/assets/hand/icons.svg#icon-music"></use></svg>
           <span class="music-toggle__track" aria-hidden="true"><span class="music-toggle__knob"></span></span>
         </button>
+        <button class="link-quiet battle-exit" type="button" data-action="exit-battle">
+          <svg class="icon icon--sm" aria-hidden="true"><use href="/web/assets/hand/icons.svg#icon-arrow-left"></use></svg>
+          <span data-i18n="battle.exit">退出</span>
+        </button>
       </div>
     </header>
 
@@ -46,32 +50,32 @@
           </h1>
 
           <p class="tagline">
-            <span class="tagline__text" data-i18n="home.tagline">你来选，谁更会画？</span>
+            <span class="tagline__text" data-i18n="home.tagline">你来选，哪个 AI 更会画？</span>
           </p>
 
           <ol class="rules-preview" aria-label="玩法要点" data-i18n-aria="home.rulesLabel">
             <li class="rule-line">
-              <span class="rule-line__num" aria-hidden="true">1</span>
-              <svg class="icon rule-line__icon" aria-hidden="true"><use href="/web/assets/hand/icons.svg#icon-doc"></use></svg>
+              <span class="rule-line__num" aria-hidden="true"><img src="/web/assets/hand/feedback-1.webp" width="160" height="160" alt=""></span>
+              <img class="rule-line__icon" src="/web/assets/hand/feedback-prompt.webp" width="160" height="160" alt="" aria-hidden="true">
               <span class="rule-line__text">
                 <span data-i18n="home.rule1a">同一提示词，</span><span data-count="entries">—</span><span data-i18n="home.rule1b"> 只鹈鹕</span>
               </span>
             </li>
             <li class="rule-line">
-              <span class="rule-line__num" aria-hidden="true">2</span>
-              <svg class="icon rule-line__icon" aria-hidden="true"><use href="/web/assets/hand/icons.svg#icon-hand"></use></svg>
+              <span class="rule-line__num" aria-hidden="true"><img src="/web/assets/hand/feedback-2.webp" width="160" height="160" alt=""></span>
+              <img class="rule-line__icon" src="/web/assets/hand/feedback-hand.webp" width="160" height="160" alt="" aria-hidden="true">
               <span class="rule-line__text"><span data-i18n="home.rule2a">匿名选择，</span><span class="mark" data-i18n="home.rule2b">赢家原位守擂</span></span>
             </li>
             <li class="rule-line">
-              <span class="rule-line__num" aria-hidden="true">3</span>
-              <svg class="icon rule-line__icon" aria-hidden="true"><use href="/web/assets/hand/icons.svg#icon-trophy"></use></svg>
+              <span class="rule-line__num" aria-hidden="true"><img src="/web/assets/hand/feedback-3.webp" width="160" height="160" alt=""></span>
+              <img class="rule-line__icon" src="/web/assets/hand/feedback-trophy.webp" width="160" height="160" alt="" aria-hidden="true">
               <span class="rule-line__text"><span data-i18n="home.rule3a">全部选完，</span><span class="mark" data-i18n="home.rule3b">揭晓你的擂主</span></span>
             </li>
           </ol>
 
           <div class="notice home__notice" id="meta-notice" role="alert" hidden>
             <svg class="icon icon--sm" aria-hidden="true"><use href="/web/assets/hand/icons.svg#icon-retry"></use></svg>
-            <span id="meta-notice-text" data-i18n="notice.metaFailed">无法读取演示数据，请检查本地服务后重试。</span>
+            <span id="meta-notice-text" data-i18n="notice.metaFailed">无法读取作品数据，请检查本地服务后重试。</span>
             <button class="notice__retry" type="button" data-action="retry-meta">
               <svg class="icon icon--sm" aria-hidden="true"><use href="/web/assets/hand/icons.svg#icon-retry"></use></svg>
               <span data-i18n="notice.retry">重试</span>
@@ -93,10 +97,6 @@
             </a>
           </div>
 
-          <p class="home__meta" id="home-meta" hidden>
-            <span class="demo-chip" data-demo-chip data-i18n="demo.badge">演示模式</span>
-            <span id="home-meta-text"></span>
-          </p>
         </div>
 
         <figure class="hero">
@@ -108,7 +108,6 @@
         <img class="loading__art" src="/web/assets/hand/loading.webp" width="1020" height="540" alt="两只鹈鹕正在修理自行车并给轮胎打气。" data-i18n-alt="loading.artAlt">
         <h1 class="loading__quip" id="loading-quip" data-loading-quip>鹈鹕准备中…</h1>
         <p class="loading__sub" id="loading-sub" data-i18n="loading.sub">准备本轮作品，请稍等。</p>
-        <p class="loading__demo" id="loading-demo"></p>
         <div class="loading__error" id="loading-error" hidden>
           <p class="loading__error-text" id="loading-error-text"></p>
           <button class="btn btn--primary" type="button" data-action="retry-loading">
@@ -120,7 +119,7 @@
           <span class="loading-dots__dot"></span>
           <span class="loading-dots__dot"></span>
         </div>
-        <p class="sr-only" id="loading-status" role="status" data-i18n="loading.status">正在读取演示数据并准备本轮。</p>
+        <p class="sr-only" id="loading-status" role="status" data-i18n="loading.status">正在读取作品数据并准备本轮。</p>
       </section>
 
       <section class="view battle" id="view-battle" aria-labelledby="battle-title" hidden>
@@ -135,10 +134,6 @@
           </p>
           <progress class="battle__progress" id="battle-progress" max="1" value="0" aria-label="已选次数">0</progress>
           <p class="battle__instruction" data-i18n="battle.instruction">选出你觉得画得更好的鹈鹕</p>
-          <button class="link-quiet battle__exit" type="button" data-action="exit-battle">
-            <svg class="icon icon--sm" aria-hidden="true"><use href="/web/assets/hand/icons.svg#icon-arrow-left"></use></svg>
-            <span data-i18n="battle.exit">退出</span>
-          </button>
         </div>
 
         <div class="arena" id="battle-arena">
@@ -155,7 +150,7 @@
               </div>
             </div>
             <button class="btn btn--primary battle__vote" type="button" data-vote="0" data-i18n-aria="battle.selectLeft">
-              <svg class="icon" aria-hidden="true"><use href="/web/assets/hand/icons.svg#icon-hand"></use></svg>
+              <img class="battle__vote-icon" src="/web/assets/hand/feedback-hand.webp" width="160" height="160" alt="" aria-hidden="true">
               <span data-i18n="battle.select">选这只</span>
             </button>
           </div>
@@ -174,7 +169,7 @@
               </div>
             </div>
             <button class="btn btn--primary battle__vote" type="button" data-vote="1" data-i18n-aria="battle.selectRight">
-              <svg class="icon" aria-hidden="true"><use href="/web/assets/hand/icons.svg#icon-hand"></use></svg>
+              <img class="battle__vote-icon" src="/web/assets/hand/feedback-hand.webp" width="160" height="160" alt="" aria-hidden="true">
               <span data-i18n="battle.select">选这只</span>
             </button>
           </div>
@@ -231,10 +226,9 @@
           <div class="result__summary">
             <p class="page-eyebrow" data-i18n="result.champion">本轮擂主</p>
             <h2 class="result__name" id="result-name"></h2>
-            <p class="result__version" id="result-version"></p>
             <div class="result__stats">
               <div class="result__stat">
-                <svg class="icon result__stat-icon" aria-hidden="true"><use href="/web/assets/hand/icons.svg#icon-trophy"></use></svg>
+                <img class="result__stat-icon result__stat-icon--art" src="/web/assets/hand/feedback-trophy.webp" width="160" height="160" alt="" aria-hidden="true">
                 <div class="result__stat-copy">
                   <span data-i18n="result.roundWins">本轮赢下</span>
                   <p class="result__stat-value"><strong id="result-wins">—</strong><span data-i18n="result.winsUnit">场</span></p>
@@ -264,13 +258,12 @@
             </span>
           </button>
           <a class="result__action" href="#/">
-            <span class="btn btn--ghost">
+            <span class="btn btn--secondary">
               <svg class="icon" aria-hidden="true"><use href="/web/assets/hand/icons.svg#icon-home"></use></svg>
               <span data-i18n="result.home">回到首页</span>
             </span>
           </a>
         </div>
-        <p class="result__note"><span class="demo-chip" data-demo-chip data-i18n="demo.badge">演示模式</span><span id="result-note-text" data-i18n="result.note">演示数据，非真实排名。</span></p>
       </section>
 
       <section class="view leaderboard" id="view-leaderboard" aria-labelledby="leaderboard-title" hidden>
@@ -281,14 +274,7 @@
               <img class="art-title" src="/web/assets/hand/ranking-title.webp" width="485" height="118" alt="鹈鹕榜单" data-i18n-alt="leaderboard.title">
               <span class="art-title__text" data-i18n="leaderboard.title">鹈鹕榜单</span>
             </h1>
-            <p class="page-sub" data-i18n="leaderboard.sub">每一票都算数，按提示词版本分开排名。</p>
-          </div>
-          <div class="leaderboard__tools">
-            <label class="leaderboard__filter" for="leaderboard-version">
-              <span data-i18n="leaderboard.version">提示词版本</span>
-              <select id="leaderboard-version"></select>
-            </label>
-            <p class="leaderboard__meta" id="leaderboard-meta"></p>
+            <p class="page-sub leaderboard__meta" id="leaderboard-meta">每一票都算数，按统计时间更新。</p>
           </div>
         </header>
         <div class="leaderboard__table-wrap">
@@ -312,12 +298,11 @@
             <svg class="icon" aria-hidden="true"><use href="/web/assets/hand/icons.svg#icon-play"></use></svg>
             <span data-i18n="leaderboard.start">开始 PK</span>
           </a>
-          <a class="link-quiet" href="#/">
+          <a class="btn btn--secondary" href="#/">
             <svg class="icon icon--sm" aria-hidden="true"><use href="/web/assets/hand/icons.svg#icon-home"></use></svg>
             <span data-i18n="leaderboard.home">回到首页</span>
           </a>
         </div>
-        <p class="leaderboard__demo"><span class="demo-chip" data-demo-chip data-i18n="demo.badge">演示模式</span><span id="leaderboard-note-text" data-i18n="leaderboard.demo">演示数据，非真实排名；升降按上海当日 0 点前统计。</span></p>
       </section>
 
       <section class="view share" id="view-share" aria-labelledby="share-title" hidden>
@@ -376,7 +361,6 @@
           <p class="placeholder__eyebrow" id="placeholder-eyebrow" data-i18n="placeholder.badge">开发中</p>
           <h1 class="placeholder__title" id="placeholder-title">对战页正在准备中</h1>
           <p class="placeholder__body" id="placeholder-body">规则与加载已完成；持久化盲选对战将在下一阶段接入。当前不会记录任何成绩。</p>
-          <p class="placeholder__body"><span class="demo-chip" data-demo-chip data-i18n="demo.badge">演示模式</span></p>
           <div class="placeholder__actions">
             <a class="btn btn--primary" href="#/">
               <svg class="icon" aria-hidden="true"><use href="/web/assets/hand/icons.svg#icon-arrow-left"></use></svg>
@@ -395,7 +379,6 @@
             <span class="pelican-mark" role="img" aria-label="鹈鹕标志" data-i18n-aria="a11y.pelicanMark"></span>
             <span data-i18n="footer.motto">看作品，不看名气。</span>
           </p>
-          <span class="site-footer__demo" id="footer-demo" data-i18n="footer.demoFallback">演示模式 · 自绘示例</span>
         </div>
         <div class="site-footer__actions">
           <button class="link-quiet" type="button" data-action="open-contact">
@@ -417,28 +400,27 @@
     </footer>
   </div>
 
-  <dialog class="dialog" id="rules-dialog" aria-labelledby="rules-title">
+  <dialog class="dialog dialog--rules" id="rules-dialog" aria-labelledby="rules-title">
     <div class="dialog__paper">
       <button class="dialog__close" type="button" data-close-dialog aria-label="关闭规则" data-i18n-aria="rules.close">
         <svg class="icon icon--lg" aria-hidden="true"><use href="/web/assets/hand/icons.svg#icon-close"></use></svg>
       </button>
-      <p class="dialog__eyebrow" data-i18n="rules.eyebrow">开骑之前</p>
-      <h2 class="dialog__title" id="rules-title" data-i18n="rules.title">开骑前，记住三件事</h2>
+      <h2 class="dialog__title" id="rules-title" data-i18n="rules.title">PK前，记住三件事</h2>
       <span class="dialog__brush" aria-hidden="true"></span>
       <ol class="rules-list">
         <li class="rule-row">
-          <span class="rule-row__num" aria-hidden="true">1</span>
-          <svg class="icon rule-row__icon" aria-hidden="true"><use href="/web/assets/hand/icons.svg#icon-doc"></use></svg>
+          <span class="rule-row__num" aria-hidden="true"><img src="/web/assets/hand/feedback-1.webp" width="160" height="160" alt=""></span>
+          <img class="rule-row__icon" src="/web/assets/hand/feedback-prompt.webp" width="160" height="160" alt="" aria-hidden="true">
           <span class="rule-row__text" data-i18n="rules.rule1">选出你觉得画得更好的鹈鹕。</span>
         </li>
         <li class="rule-row">
-          <span class="rule-row__num" aria-hidden="true">2</span>
-          <svg class="icon rule-row__icon" aria-hidden="true"><use href="/web/assets/hand/icons.svg#icon-hand"></use></svg>
+          <span class="rule-row__num" aria-hidden="true"><img src="/web/assets/hand/feedback-2.webp" width="160" height="160" alt=""></span>
+          <img class="rule-row__icon" src="/web/assets/hand/feedback-hand.webp" width="160" height="160" alt="" aria-hidden="true">
           <span class="rule-row__text" data-i18n="rules.rule2">赢家原位留下，输家揭晓，新选手自动补位。</span>
         </li>
         <li class="rule-row">
-          <span class="rule-row__num" aria-hidden="true">3</span>
-          <svg class="icon rule-row__icon" aria-hidden="true"><use href="/web/assets/hand/icons.svg#icon-trophy"></use></svg>
+          <span class="rule-row__num" aria-hidden="true"><img src="/web/assets/hand/feedback-3.webp" width="160" height="160" alt=""></span>
+          <img class="rule-row__icon" src="/web/assets/hand/feedback-trophy.webp" width="160" height="160" alt="" aria-hidden="true">
           <span class="rule-row__text">
             <span data-i18n="rules.rule3a">一轮 </span><span data-count="entries">—</span><span data-i18n="rules.rule3b"> 只鹈鹕，共 </span><span data-count="matches">—</span><span data-i18n="rules.rule3c"> 次选择。</span>
           </span>
@@ -448,7 +430,6 @@
         <svg class="icon icon--sm" aria-hidden="true"><use href="/web/assets/hand/icons.svg#icon-bulb"></use></svg>
         <span data-i18n="rules.tip">对战中不显示模型名称。</span>
       </p>
-      <p class="dialog__lead" id="rules-demo"></p>
       <div class="dialog__actions">
         <button class="btn btn--primary" type="button" data-action="confirm-rules">
           <span data-i18n="rules.confirm">知道了，开战</span>
@@ -464,24 +445,11 @@
       <button class="dialog__close" type="button" data-close-dialog aria-label="关闭提示词" data-i18n-aria="prompt.close">
         <svg class="icon icon--lg" aria-hidden="true"><use href="/web/assets/hand/icons.svg#icon-close"></use></svg>
       </button>
-      <p class="dialog__eyebrow" data-i18n="prompt.eyebrow">同一道题</p>
       <h2 class="dialog__title dialog__title--art" id="prompt-title">
         <img class="art-title art-title--dialog" src="/web/assets/hand/prompt-title.webp" width="905" height="165" alt="同一道题，公平开骑。" data-i18n-alt="prompt.title">
         <span class="art-title__text" data-i18n="prompt.title">同一道题，公平开骑。</span>
       </h2>
-      <div class="prompt__meta">
-        <label class="prompt__version-label" for="prompt-version">
-          <span data-i18n="prompt.version">提示词版本</span>
-          <select id="prompt-version"></select>
-        </label>
-        <span id="prompt-current" data-i18n="prompt.current">当前版本</span>
-      </div>
       <textarea class="prompt__text" id="prompt-text" readonly rows="7" aria-label="提示词内容" data-i18n-aria="prompt.textA11y"></textarea>
-      <p class="dialog__tip">
-        <svg class="icon icon--sm" aria-hidden="true"><use href="/web/assets/hand/icons.svg#icon-bulb"></use></svg>
-        <span data-i18n="prompt.tip">全站使用同一版本；不同版本分开排名。</span>
-      </p>
-      <p class="dialog__lead" id="prompt-note" data-i18n="prompt.demoNote">演示图不声称由这份提示词实际生成。</p>
       <div class="dialog__actions">
         <button class="btn btn--primary" type="button" data-action="copy-prompt">
           <svg class="icon" aria-hidden="true"><use href="/web/assets/hand/icons.svg#icon-copy"></use></svg>
@@ -496,7 +464,6 @@
       <button class="dialog__close" type="button" data-close-dialog aria-label="关闭作品详情" data-i18n-aria="entry.close">
         <svg class="icon icon--lg" aria-hidden="true"><use href="/web/assets/hand/icons.svg#icon-close"></use></svg>
       </button>
-      <p class="dialog__eyebrow" data-i18n="entry.eyebrow">作品详情</p>
       <h2 class="dialog__title dialog__title--art" id="entry-title">
         <img class="art-title art-title--dialog" src="/web/assets/hand/detail-title.webp" width="345" height="110" alt="鹈鹕详情" data-i18n-alt="entry.dialogTitle">
         <span class="art-title__text" data-i18n="entry.dialogTitle">鹈鹕详情</span>
@@ -510,16 +477,14 @@
           <div><dt data-i18n="entry.harness">Harness</dt><dd id="entry-harness">—</dd></div>
           <div><dt data-i18n="entry.generatedAt">生成时间</dt><dd id="entry-generated">—</dd></div>
           <div><dt data-i18n="entry.duration">生成耗时</dt><dd id="entry-duration">—</dd></div>
-          <div><dt data-i18n="entry.version">提示词版本</dt><dd id="entry-version">—</dd></div>
         </dl>
       </div>
       <div class="entry-detail__stats">
-        <span class="entry-detail__trophy" aria-hidden="true">🏆</span>
+        <img class="entry-detail__trophy" src="/web/assets/hand/feedback-trophy.webp" width="160" height="160" alt="" aria-hidden="true">
         <strong id="entry-wins">—</strong><span data-i18n="entry.wins">胜</span>
         <span aria-hidden="true">/</span>
         <strong id="entry-losses">—</strong><span data-i18n="entry.losses">败</span>
       </div>
-      <p class="dialog__lead" id="entry-note"></p>
       <div class="dialog__actions">
         <button class="btn btn--secondary" type="button" data-close-dialog data-i18n="entry.back">返回榜单</button>
       </div>
@@ -543,7 +508,7 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
   <noscript>
-    <p class="notice">此演示需要启用 JavaScript 才能读取本地演示数据。</p>
+    <p class="notice">此网站需要启用 JavaScript 才能读取作品并开始盲选。</p>
   </noscript>
   <script type="module" src="/web/app.mjs"></script>
 </body>

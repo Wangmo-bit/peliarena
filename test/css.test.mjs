@@ -142,7 +142,8 @@ test("shared dialog keeps the approved cool paper frame and centred action", asy
   const tokens = TOKENS_CSS;
 
   assert.match(tokens, /--text-dialog-title:\s*clamp\(1\.6rem, 2\.8vw, 2\.5rem\)/);
-  assert.match(tokens, /--size-dialog-action:\s*22rem/);
+  assert.match(tokens, /--size-dialog-action:\s*18rem/);
+  assert.match(tokens, /--size-dialog-action-rule:\s*15rem/);
   assert.match(
     components,
     /\.dialog__paper\s*\{[\s\S]*?outline:\s*var\(--border-hairline\) solid var\(--color-line-strong\)/
@@ -158,5 +159,85 @@ test("shared dialog keeps the approved cool paper frame and centred action", asy
     components,
     /\.dialog__actions \.btn\s*\{[\s\S]*?width:\s*min\(100%, var\(--size-dialog-action\)\)/
   );
+  assert.match(
+    components,
+    /\.dialog--rules \.dialog__actions \.btn\s*\{[\s\S]*?width:\s*min\(100%, var\(--size-dialog-action-rule\)\)/
+  );
   assert.doesNotMatch(html, /\bbtn--wide\b/);
+});
+
+test("v1.7 feedback keeps current-only prompt UI, generated icons and a readable mobile board", async () => {
+  const html = await readFile(path.join(ROOT, "web/index.html"), "utf8");
+  const components = await readFile(path.join(ROOT, "web/styles/components.css"), "utf8");
+  const pages = await readFile(path.join(ROOT, "web/styles/pages.css"), "utf8");
+  const tokens = TOKENS_CSS;
+  const licences = await readFile(path.join(ROOT, "web/assets/LICENSES.md"), "utf8");
+
+  for (const removed of [
+    "leaderboard-version",
+    "prompt-version",
+    "prompt-current",
+    "result-version",
+    "entry-version",
+    "home-meta",
+    "footer-demo",
+    "loading-demo",
+    "leaderboard-note-text",
+    "result-note-text"
+  ]) {
+    assert.doesNotMatch(html, new RegExp(`id="${removed}"`), `${removed} must stay removed from the live UI`);
+  }
+  assert.doesNotMatch(html, /leaderboard__tools|leaderboard__filter|demo-chip/);
+  assert.doesNotMatch(html, /演示/);
+  assert.doesNotMatch(html, /prompt-version|prompt-current/);
+
+  const boardStart = html.indexOf('id="view-leaderboard"');
+  assert.ok(boardStart > 0);
+  const boardTitle = html.indexOf('id="leaderboard-title"', boardStart);
+  const boardMeta = html.indexOf('id="leaderboard-meta"', boardStart);
+  assert.ok(boardMeta > boardTitle, "real stats/reminder meta must sit below the leaderboard title");
+
+  assert.equal((html.match(/data-action="exit-battle"/g) ?? []).length, 1);
+  assert.ok(
+    html.indexOf('data-action="exit-battle"') < html.indexOf('id="view-battle"'),
+    "battle exit belongs to the shared header, not the battle progress block"
+  );
+  assert.match(
+    components,
+    /\.app\[data-view="battle"\] \.battle-exit\s*\{\s*display:\s*inline-flex;/
+  );
+
+  const iconNames = ["1", "2", "3", "prompt", "hand", "trophy"];
+  let iconBytes = 0;
+  for (const name of iconNames) {
+    assert.match(html, new RegExp(`/web/assets/hand/feedback-${name}\\.webp`));
+    const bytes = await readFile(path.join(ROOT, `web/assets/hand/feedback-${name}.webp`));
+    assert.equal(bytes.subarray(0, 4).toString(), "RIFF");
+    assert.equal(bytes.subarray(8, 12).toString(), "WEBP");
+    assert.ok(bytes.length > 10_000, `${name} should be a real rendered icon, not an empty placeholder`);
+    iconBytes += bytes.length;
+  }
+  assert.ok(iconBytes < 200 * 1024, `six icons should stay lightweight, got ${iconBytes} bytes`);
+  assert.match(licences, /60c9afe5eb9e1367c9015b210d8cc305b3221d8fad54baa3a09fd0d26587ca3a/);
+  for (const name of iconNames) assert.match(licences, new RegExp(`feedback-${name}\\.webp`));
+  assert.match(licences, /no CC0 claim/i);
+  assert.doesNotMatch(html, /feedback-icon-sheet/);
+
+  const feedbackCss = pages.slice(pages.indexOf("/* v1.7 feedback pass"));
+  assert.match(feedbackCss, /\.hero__img\s*\{[\s\S]*?object-fit:\s*contain/);
+  assert.doesNotMatch(feedbackCss, /\.hero__img\s*\{[\s\S]*?object-fit:\s*cover/);
+  assert.match(feedbackCss, /\.battle__vote-icon\s*\{[\s\S]*?width:\s*var\(--size-feedback-vote\)/);
+  assert.match(
+    feedbackCss,
+    /\.leaderboard__table td:nth-child\(6\)\s*\{[\s\S]*?grid-column:\s*3;\s*\n\s*grid-row:\s*2;/
+  );
+  assert.match(feedbackCss, /grid-template-columns:\s*2\.5rem 5\.25rem minmax\(0, 1fr\) 2\.75rem/);
+
+  assert.match(tokens, /--size-feedback-vote:\s*2\.5rem/);
+  assert.match(
+    components,
+    /\.music-toggle\[aria-pressed="true"\] \.music-toggle__knob\s*\{[\s\S]*?translateX\(\s*calc\(\s*var\(--size-toggle-width\) - var\(--size-toggle-knob\)/
+  );
+  assert.doesNotMatch(components, /--size-icon-lg\) - var\(--size-icon-sm\) - var\(--space-xs\)/);
+  assert.match(components, /\.music-toggle\s*\{[\s\S]*?min-height:\s*var\(--size-touch\)/);
 });
