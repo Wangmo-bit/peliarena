@@ -893,25 +893,74 @@ async page => {
        current in-page fallback here, but once the header form exists it must be
        the only visible back-home entry and carry the real link contract. */
     const shareHome = await g.evaluate(() => {
-      const header = document.querySelector(".site-header a.share-home");
-      const fallback = document.querySelector("#view-share a[href='#/']");
+      const normalize = (value) => String(value ?? "").replace(/\s+/g, " ").trim();
+      const visible = (element) =>
+        element instanceof HTMLElement &&
+        element.getClientRects().length > 0 &&
+        getComputedStyle(element).visibility !== "hidden";
+      const headerLinks = [...document.querySelectorAll(".site-header a.share-home")];
+      const viewLinks = [...document.querySelectorAll("#view-share a[href='#/']")];
+      const visibleHeaderLinks = headerLinks.filter(visible);
+      const visibleViewLinks = viewLinks.filter(visible);
+      const header = visibleHeaderLinks[0] ?? headerLinks[0] ?? null;
+      const fallback = visibleViewLinks[0] ?? viewLinks[0] ?? null;
       const link = header ?? fallback;
+      const labelIn = (element) => {
+        if (!(element instanceof HTMLElement)) return null;
+        return (
+          element.querySelector('[data-i18n="share.home"]') ??
+          (element.matches('[data-i18n="share.home"]') ? element : null)
+        );
+      };
+      const label = labelIn(link);
+      const headerLabels = header
+        ? [...header.querySelectorAll('[data-i18n="share.home"]')]
+        : [];
+      const allLabels = [...document.querySelectorAll('[data-i18n="share.home"]')];
       return {
         header: Boolean(header),
+        headerCount: headerLinks.length,
+        viewCount: viewLinks.length,
+        visibleHeaderLinks: visibleHeaderLinks.length,
         href: link?.getAttribute("href") ?? null,
-        i18n: link?.getAttribute("data-i18n") ?? null,
         classes: link?.className ?? "",
         dataAction: link?.getAttribute("data-action") ?? null,
-        visibleLinks: [header, fallback].filter(
-          (element) => element instanceof HTMLElement && element.getClientRects().length > 0
-        ).length
+        anchorI18n: link?.getAttribute("data-i18n") ?? null,
+        labelI18n: label?.getAttribute("data-i18n") ?? null,
+        labelText: normalize(label?.textContent),
+        anchorText: normalize(link?.innerText),
+        labelVisible: label ? visible(label) : false,
+        headerLabelCount: headerLabels.length,
+        headerVisibleLabelCount: headerLabels.filter(visible).length,
+        visibleLabelCount: allLabels.filter(visible).length,
+        visibleLinks: [...visibleHeaderLinks, ...visibleViewLinks].length
       };
     });
     check(shareHome.href === "#/", `share back-home link href is ${shareHome.href}`);
     check(shareHome.visibleLinks === 1, "share page exposes duplicate visible back-home links");
+    check(
+      shareHome.labelI18n === "share.home" && shareHome.labelVisible,
+      `share back-home label is missing/hidden: ${JSON.stringify(shareHome)}`
+    );
+    check(
+      shareHome.labelText === "Back home" && shareHome.anchorText.includes("Back home"),
+      `share back-home English copy is not visible: ${JSON.stringify(shareHome)}`
+    );
+    check(
+      shareHome.visibleLabelCount === 1,
+      "share page exposes duplicate visible share.home labels"
+    );
     if (shareHome.header) {
+      check(shareHome.headerCount === 1, "header exposes duplicate share-home links");
+      check(
+        shareHome.visibleHeaderLinks === 1,
+        "header share-home link is hidden on the share page"
+      );
       check(shareHome.classes.split(/\s+/).includes("share-home"), "header home link lacks share-home");
-      check(shareHome.i18n === "share.home", "header home link lacks data-i18n=share.home");
+      check(
+        shareHome.headerLabelCount === 1 && shareHome.headerVisibleLabelCount === 1,
+        `header share-home label is missing/duplicated: ${JSON.stringify(shareHome)}`
+      );
     }
 
     // Leaving while a delayed card is still preparing must not toast or error.
@@ -943,15 +992,32 @@ async page => {
     }));
     check(beforeLeave.pendingVisible && beforeLeave.downloadDisabled, "leave test did not start before publication");
     check(beforeLeave.previewHidden && beforeLeave.errorHidden, "leave test published a partial card");
-    const clickedHome = await lp.evaluate(() => {
-      const header = document.querySelector(".site-header a.share-home");
-      const fallback = document.querySelector("#view-share a[href='#/']");
+    const leaveHome = await lp.evaluate(() => {
+      const normalize = (value) => String(value ?? "").replace(/\s+/g, " ").trim();
+      const visible = (element) =>
+        element instanceof HTMLElement &&
+        element.getClientRects().length > 0 &&
+        getComputedStyle(element).visibility !== "hidden";
+      const header = [...document.querySelectorAll(".site-header a.share-home")].find(visible) ?? null;
+      const fallback = [...document.querySelectorAll("#view-share a[href='#/']")].find(visible) ?? null;
       const link = header ?? fallback;
-      if (!(link instanceof HTMLAnchorElement)) return false;
+      const label = link?.querySelector('[data-i18n="share.home"]') ?? null;
+      if (!(link instanceof HTMLAnchorElement)) return { clicked: false };
+      const result = {
+        clicked: true,
+        header: Boolean(header),
+        href: link.getAttribute("href"),
+        text: normalize(label?.textContent),
+        labelVisible: label ? visible(label) : false
+      };
       link.click();
-      return true;
+      return result;
     });
-    check(clickedHome, "the share page has no real back-home anchor to click");
+    check(leaveHome.clicked, "the share page has no real back-home anchor to click");
+    check(
+      leaveHome.href === "#/" && leaveHome.text === "回到首页" && leaveHome.labelVisible,
+      `share back-home Chinese copy is not visible/clickable: ${JSON.stringify(leaveHome)}`
+    );
     await sleep(5000);
     const afterLeave = await lp.evaluate(() => ({
       hash: location.hash,
