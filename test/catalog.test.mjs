@@ -19,6 +19,16 @@ import { createPeliarenaServer } from "../server/http.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const LETTERS = "ABCDEFGH";
+const DEMO_PLACEHOLDER_NAMES = Object.freeze({
+  "demo-a": "GPT-4.1",
+  "demo-b": "Claude 3.7 Sonnet",
+  "demo-c": "Gemini 2.5 Pro",
+  "demo-d": "DeepSeek V3",
+  "demo-e": "Qwen3",
+  "demo-f": "Kimi K2",
+  "demo-g": "GLM-4.5",
+  "demo-h": "Grok 3"
+});
 
 const VALID_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 80" role="img" aria-label="demo rider">
   <style>
@@ -54,6 +64,25 @@ function shapeCatalog(count = 4) {
     };
   });
   return { mode: "demo", versions, entries };
+}
+
+function placeholderCatalog() {
+  return {
+    mode: "demo",
+    versions: [{ id: "v1", prompt: "The current approved prompt.", createdAt: null }],
+    entries: Object.entries(DEMO_PLACEHOLDER_NAMES).map(([id, name]) => ({
+      id,
+      versionId: "v1",
+      name,
+      kind: "self-drawn-demo",
+      provider: null,
+      harness: null,
+      harnessVersion: null,
+      generatedAt: null,
+      durationMs: null,
+      svgFile: `data/svg/${id}.svg`
+    }))
+  };
 }
 
 function expectCatalogError(fn, pattern) {
@@ -106,8 +135,15 @@ test("committed catalogue is a labelled 8-entry demo with derived counts", async
   assert.equal(catalog.counts.entries, 8);
   assert.equal(catalog.counts.matchesPerRound, 7);
 
+  assert.deepEqual(
+    Object.fromEntries(catalog.entries.map((entry) => [entry.id, entry.name])),
+    DEMO_PLACEHOLDER_NAMES,
+    "every stable id must keep its exact approved internal placeholder name"
+  );
+  assert.equal(new Set(catalog.entries.map((entry) => entry.name)).size, 8);
+
   for (const entry of catalog.entries) {
-    assert.match(entry.name, /^Demo Sample [A-H]$/);
+    assert.equal(entry.name, DEMO_PLACEHOLDER_NAMES[entry.id]);
     assert.equal(entry.kind, "self-drawn-demo");
     assert.equal(entry.provider, null);
     assert.equal(entry.harness, null);
@@ -151,6 +187,9 @@ test("catalogue shape rejects invented, duplicate and malformed metadata", () =>
     ["duplicate entry name in a version", (data) => { data.entries[2].name = data.entries[0].name; }, /duplicate entry name/],
     ["duplicate SVG file", (data) => { data.entries[1].svgFile = data.entries[0].svgFile; }, /duplicate svg file/],
     ["non-demo entry name", (data) => { data.entries[0].name = "Real Model A"; }, /clear demo label/],
+    ["placeholder name on the wrong stable id", (data) => { data.entries[0].name = "Claude 3.7 Sonnet"; }, /clear demo label/],
+    ["unapproved model-style demo name", (data) => { data.entries[0].name = "GPT-5"; }, /clear demo label/],
+    ["approved placeholder on an unlisted demo id", (data) => { data.entries[0].id = "demo-z"; data.entries[0].name = "GPT-4.1"; }, /clear demo label/],
     ["non-demo kind", (data) => { data.entries[0].kind = "model-output"; }, /self-drawn-demo/],
     ["unknown version", (data) => { data.entries[0].versionId = "v9"; }, /does not reference a version/],
     ["invented provider", (data) => { data.entries[0].provider = "OpenAI"; }, /provider=null/],
@@ -180,6 +219,77 @@ test("catalogue shape rejects invented, duplicate and malformed metadata", () =>
   assert.equal(sharedName.entries[1].name, crossVersion.entries[0].name);
   const meta = buildMeta(sharedName);
   assert.deepEqual(meta.counts, { entries: 2, matchesPerRound: 1 });
+});
+
+test("demo placeholder names are restricted to the approved id-to-model pairs", () => {
+  const accepted = validateCatalogShape(placeholderCatalog());
+  assert.equal(accepted.counts.entries, 8);
+  assert.deepEqual(
+    Object.fromEntries(accepted.entries.map((entry) => [entry.id, entry.name])),
+    DEMO_PLACEHOLDER_NAMES
+  );
+  for (const entry of accepted.entries) {
+    assert.equal(entry.kind, "self-drawn-demo");
+    assert.equal(entry.provider, null);
+    assert.equal(entry.harness, null);
+    assert.equal(entry.harnessVersion, null);
+    assert.equal(entry.generatedAt, null);
+    assert.equal(entry.durationMs, null);
+  }
+
+  const wrongPairs = [
+    ["demo-a", "Claude 3.7 Sonnet"],
+    ["demo-b", "GPT-4.1"],
+    ["demo-c", "Gemini 3 Pro"],
+    ["demo-d", "DeepSeek R2"],
+    ["demo-e", "Qwen 4"],
+    ["demo-f", "Kimi K3"],
+    ["demo-g", "GLM-5"],
+    ["demo-h", "Grok 4"]
+  ];
+  for (const [id, name] of wrongPairs) {
+    const data = placeholderCatalog();
+    data.entries.find((entry) => entry.id === id).name = name;
+    expectCatalogError(() => validateCatalogShape(data), /clear demo label/);
+  }
+
+  const unlistedId = placeholderCatalog();
+  unlistedId.entries[0].id = "demo-z";
+  expectCatalogError(() => validateCatalogShape(unlistedId), /clear demo label/);
+
+  for (const name of ["gpt-4.1", " GPT-4.1", "GPT-4.1 ", "GPT‑4.1"]) {
+    const data = placeholderCatalog();
+    data.entries[0].name = name;
+    expectCatalogError(() => validateCatalogShape(data), /clear demo label/);
+  }
+
+  for (const [field, value] of [
+    ["provider", "OpenAI"],
+    ["harness", "internal-harness"],
+    ["harnessVersion", "1.0"],
+    ["generatedAt", "2026-10-29"],
+    ["durationMs", 1200]
+  ]) {
+    const data = placeholderCatalog();
+    data.entries[0][field] = value;
+    expectCatalogError(() => validateCatalogShape(data), new RegExp(`${field}=null`));
+  }
+
+  const wrongKind = placeholderCatalog();
+  wrongKind.entries[0].kind = "model-generated";
+  expectCatalogError(() => validateCatalogShape(wrongKind), /self-drawn-demo/);
+
+  const live = liveCatalog();
+  live.entries[0].name = "GPT-4.1";
+  live.entries[0].provider = "OpenAI";
+  live.entries[0].harness = "Harness";
+  live.entries[0].harnessVersion = "1.0";
+  live.entries[0].generatedAt = "2026-10-29T00:00:00.000Z";
+  live.entries[0].durationMs = 9000;
+  const liveShape = validateCatalogShape(live);
+  assert.equal(liveShape.entries[0].name, "GPT-4.1");
+  assert.equal(liveShape.entries[0].provider, "OpenAI");
+  assert.equal(liveShape.entries[0].durationMs, 9000);
 });
 
 test("every published catalogue version needs at least two entries", () => {
@@ -768,6 +878,28 @@ test("the committed catalogue's SVG files are self-contained animated demos", as
       "reduce must show the static replacement leg"
     );
   }
+
+  const demoC = await readFile(path.join(ROOT, "data/svg/demo-c.svg"), "utf8");
+  for (const label of [
+    "FIG. 03",
+    "AVIAN MOBILITY STUDY",
+    "r = 66",
+    "VECTOR PROTOTYPE",
+    "1:1"
+  ]) {
+    assert.ok(!demoC.includes(label), `demo-c must not show the engineering annotation ${label}`);
+  }
+  assert.doesNotMatch(demoC, /<text\b/i, "demo-c engineering annotations must be removed");
+  assert.match(demoC, /viewBox="0 0 600 440"/);
+  assert.match(demoC, /role="img" aria-label="Demo sample C/, "accessible metadata stays");
+  assert.equal((demoC.match(/r="66"/g) ?? []).length, 2, "both bicycle wheels must stay");
+  assert.match(
+    demoC,
+    /M165 400H420M165 394v12M420 394v12M479 254h26M479 386h26M499 254v132/,
+    "the engineering linework must stay"
+  );
+  assert.match(demoC, /data-peli-spokes="true"/);
+  assert.match(demoC, /<animate\b[^>]*\battributeName="d"[^>]*\brepeatCount="indefinite"/i);
 });
 
 test("SVG artwork gets an inline-style CSP without weakening the page CSP", async (t) => {
@@ -782,23 +914,32 @@ test("SVG artwork gets an inline-style CSP without weakening the page CSP", asyn
   assert.equal(typeof address, "object");
   const base = `http://127.0.0.1:${address.port}`;
 
-  const [svgResponse, pageResponse] = await Promise.all([
-    fetch(`${base}/data/svg/demo-a.svg`),
-    fetch(`${base}/`)
+  const catalog = await loadCatalog(ROOT);
+  const [pageResponse, ...svgResponses] = await Promise.all([
+    fetch(`${base}/`),
+    ...catalog.entries.map((entry) => fetch(`${base}/${entry.svgFile}`))
   ]);
-  assert.equal(svgResponse.status, 200);
   assert.equal(pageResponse.status, 200);
-  assert.deepEqual(
-    Buffer.from(await svgResponse.arrayBuffer()),
-    await readFile(path.join(ROOT, "data/svg/demo-a.svg")),
-    "the SVG gate must not rewrite served artwork bytes"
-  );
+  assert.equal(svgResponses.length, 8, "all eight demo SVGs must be served");
+  for (const [index, svgResponse] of svgResponses.entries()) {
+    const entry = catalog.entries[index];
+    assert.equal(svgResponse.status, 200, entry.svgFile);
+    assert.deepEqual(
+      Buffer.from(await svgResponse.arrayBuffer()),
+      await readFile(path.join(ROOT, entry.svgFile)),
+      `${entry.svgFile}: the SVG gate must not rewrite served artwork bytes`
+    );
 
-  const svgCsp = svgResponse.headers.get("content-security-policy") ?? "";
-  assert.match(svgCsp, /style-src 'unsafe-inline'/, "SVG needs its own animation CSS");
-  assert.match(svgCsp, /script-src 'none'/, "SVG must keep scripts blocked");
-  assert.match(svgCsp, /default-src 'none'/, "SVG subresources must stay blocked");
-  assert.doesNotMatch(svgCsp, /script-src[^;]*'self'/, "SVG must not inherit the page script policy");
+    const svgCsp = svgResponse.headers.get("content-security-policy") ?? "";
+    assert.match(svgCsp, /style-src 'unsafe-inline'/, `${entry.svgFile} needs its own animation CSS`);
+    assert.match(svgCsp, /script-src 'none'/, `${entry.svgFile} must keep scripts blocked`);
+    assert.match(svgCsp, /default-src 'none'/, `${entry.svgFile} subresources must stay blocked`);
+    assert.doesNotMatch(
+      svgCsp,
+      /script-src[^;]*'self'/,
+      `${entry.svgFile} must not inherit the page script policy`
+    );
+  }
 
   const pageCsp = pageResponse.headers.get("content-security-policy") ?? "";
   assert.match(pageCsp, /style-src 'self'/, "the HTML page must keep the strict style policy");
