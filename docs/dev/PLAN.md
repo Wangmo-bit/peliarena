@@ -118,7 +118,7 @@ Lead在2026-10-28核对MDN browser-compat-data原始JSON：`css/properties/d.jso
 ### U2. 局部布局与设备
 
 - 电脑首页/结果页减少顶部空白与无用间隔，常见1280×720、1366×768和1440×900力争首屏展示标题、主要信息、完整插画和操作（首页含页脚）；不要靠截断图画、隐藏入口或把用户嫌小的字继续缩小。390×844/430×932手机独立重排，尽量一屏且可读/触区44；极矮屏、文字放大或长名字允许纵向滚动。榜单长列表正常纵向滚，不做40人全塞一屏。
-- PK：进度与VS清楚；大一点且精美的手标；退出置顶栏附近，手机不挤占语言／音乐。只删 `data/svg/demo-c.svg` 用户指出的 `FIG. 03`/`r = 66`/`VECTOR PROTOTYPE` 等自绘工程注释文字，其他SVG画面/动作不破坏；真实模型原作绝不改画/裁剪/删字。
+- PK：进度与VS清楚；大一点且精美的手标；退出置顶栏附近，手机不挤占语言／音乐。只删 `data/svg/demo-c.svg` 用户指出的 `FIG. 03`/`r = 66`/`VECTOR PROTOTYPE` 等自绘工程注释文字，其他SVG画面/动作不破坏；真实模型原作绝不改画/裁剪/删字。现有 `/api/art/<token>` 与 `/api/entries/<id>/art` 返回一年immutable缓存：升级后旧浏览器可能继续显示旧示例工程字。前端对同源作品显示／预载的URL统一附带不含身份的固定 `?artrev=feedback-v17`（已有query须安全合并），PK、榜单、详情、结果、分享PNG全覆盖；同一轮中赢家src仍原样稳定。后端DTO、已存分享JSON和token不得改写，验证真实旧缓存升级后新视图使用新版图。
 - 结果页：上下说明与“本轮擂主”、名字、统计数字/图标放大且协调；去掉提示词版本与时间的可见整行；真实胜场/名次仍以服务器数据呈现，三出口仍可用。
 - 榜单：加大“看作品，不看名气”；标题下副标题用真实统计时间与简洁榜单提醒；去掉右上版本下拉及统计区（时间迁到标题下）；列宽不再过度留白，胜/败/变化清晰；详情入口和底部「开始PK／回到首页」统一风格。详情弹窗必要小字及胜负字体/图标清楚，不重复演示提示。提示词弹窗去掉重复眉题及版本行，保留唯一当前题词/复制。
 - 音乐开关：此前CSS位移为 `24−18−6=0px`，ON时滑块未移动。参考Carbon官方Toggle实现的有方向thumb位移与短过渡 https://github.com/carbon-design-system/carbon/blob/main/packages/styles/scss/components/toggle/_toggle.scss ，以及WAI-ARIA二态按钮／开关稳定标签和键盘交互 https://www.w3.org/WAI/ARIA/apg/patterns/button/ 、 https://www.w3.org/WAI/ARIA/apg/patterns/switch/ 。实现明确OFF左／ON右、颜色/几何自然、短过渡和reduce；维持 `aria-pressed` 可见/可达状态与真实play/pause一致，默认关，失败不假开。
