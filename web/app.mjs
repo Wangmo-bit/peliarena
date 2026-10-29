@@ -990,11 +990,7 @@ function publishShare(result, anchor) {
   if (shareMeta) {
     shareMeta.textContent = t(
       "share.meta",
-      {
-        date: formatStatsAt(anchor.snapshot.statsAt, anchor.lang),
-        version: anchor.snapshot.version?.id ?? "",
-        rank: anchor.snapshot.siteRank
-      },
+      { statsAt: formatStatsAt(anchor.snapshot.statsAt, anchor.lang) },
       anchor.lang
     );
   }

@@ -258,10 +258,10 @@ async function drawArt(ctx, artUrl, x, y, maxWidth, maxHeight) {
   ctx.drawImage(image, x + (maxWidth - width) / 2, y + maxHeight - height, width, height);
 }
 
-function fitFont(ctx, text, baseSize, maxWidth, family) {
+function fitFont(ctx, text, baseSize, maxWidth, family, weight = 400) {
   let size = baseSize;
   while (size > 18) {
-    ctx.font = `400 ${size}px ${family}`;
+    ctx.font = `${weight} ${size}px ${family}`;
     if (ctx.measureText(text).width <= maxWidth) break;
     size -= 2;
   }
@@ -360,16 +360,19 @@ export async function drawShareCanvas(canvas, snapshot, token, { t, lang = "zh" 
   if (typeof t !== "function") throw new TypeError("translate function is required");
   const translate = t;
   const stats = statsParts(snapshot.statsAt, lang);
-  const hand = await ensureHandFont(
-    [
-      translate("share.cardTitleLine1", {}, lang),
-      translate("share.cardTitleLine2", {}, lang),
-      translate("share.cardTagline", {}, lang),
-      translate("share.roundWins", {}, lang),
-      translate("share.siteRank", {}, lang),
-      translate("share.statsAt", {}, lang)
-    ].join(" ")
-  );
+  const englishCard = lang === "en";
+  /* The hand font is only used for the Chinese brush title/tagline. English
+     titles and all Latin model names, numbers and times use the readable body
+     stack so the card survives being viewed as a phone-sized preview. */
+  const hand = englishCard
+    ? null
+    : await ensureHandFont(
+        [
+          translate("share.cardTitleLine1", {}, lang),
+          translate("share.cardTitleLine2", {}, lang),
+          translate("share.cardTagline", {}, lang)
+        ].join(" ")
+      );
 
   const dpr = Math.min(2, window.devicePixelRatio || 1);
   const width = CARD_WIDTH;
@@ -432,19 +435,25 @@ export async function drawShareCanvas(canvas, snapshot, token, { t, lang = "zh" 
   }
   ctx.fillStyle = blue;
   ctx.textAlign = "right";
-  ctx.font = `400 22px ${hand}`;
+  ctx.font = englishCard ? `600 20px ${body}` : `400 22px ${hand}`;
   ctx.fillText(translate("share.cardTagline", {}, lang), width - 76, 104);
   ctx.textAlign = "left";
 
-  // Card title: two brush lines plus a yellow sweep, with the bounded crown
-  // doodle drawn locally (not a pasted screenshot).
+  // Card title: two brush lines for Chinese, a clear bold body face for the
+  // English title. The yellow sweep and crown stay hand-drawn decorations.
+  const titleFamily = englishCard ? body : hand;
+  const titleWeight = englishCard ? 700 : 400;
+  const line1 = translate("share.cardTitleLine1", {}, lang);
+  const titleLine2 = translate("share.cardTitleLine2", {}, lang);
+  let titleSize = englishCard ? 68 : 84;
+  titleSize = fitFont(ctx, line1, titleSize, 700, titleFamily, titleWeight);
+  titleSize = fitFont(ctx, titleLine2, titleSize, 700, titleFamily, titleWeight);
   ctx.fillStyle = ink;
-  ctx.font = `400 84px ${hand}`;
-  ctx.fillText(translate("share.cardTitleLine1", {}, lang), 72, 242);
-  const line2 = translate("share.cardTitleLine2", {}, lang);
-  ctx.font = `400 84px ${hand}`;
-  ctx.fillText(line2, 72, 336);
-  drawCrown(ctx, 72 + ctx.measureText(line2).width + 30, 306, 42, yellow);
+  ctx.font = `${titleWeight} ${titleSize}px ${titleFamily}`;
+  ctx.fillText(line1, 72, 242);
+  ctx.font = `${titleWeight} ${titleSize}px ${titleFamily}`;
+  ctx.fillText(titleLine2, 72, 336);
+  drawCrown(ctx, 72 + ctx.measureText(titleLine2).width + 30, 306, 42, yellow);
   ctx.strokeStyle = yellow;
   ctx.lineWidth = 11;
   ctx.lineCap = "round";
@@ -485,14 +494,16 @@ export async function drawShareCanvas(canvas, snapshot, token, { t, lang = "zh" 
   ctx.fillStyle = ink;
   ctx.textAlign = "center";
   const name = displayChampionName(snapshot.champion.name, { mode: snapshot.mode });
-  const nameSize = fitFont(ctx, name, 46, 600, hand);
-  ctx.font = `400 ${nameSize}px ${hand}`;
+  const nameSize = fitFont(ctx, name, 46, 600, body, 600);
+  ctx.font = `600 ${nameSize}px ${body}`;
   ctx.fillText(name, width / 2, 974);
   ctx.textAlign = "left";
 
-  // Three real stats: actual round wins, rank at statistics time and the
-  // server statsAt clock. The rank label says statistics time, not live.
-  const statsY = 1042;
+  // Three real stats: actual round wins, rank at statistics time and the one
+  // full server statsAt field (date + time + UTC+8). The time lives in this
+  // single field, so the footer no longer repeats it and no prompt version is
+  // printed anywhere on the card.
+  const statsY = 1024;
   const columns = [
     {
       x: 150,
@@ -511,9 +522,11 @@ export async function drawShareCanvas(canvas, snapshot, token, { t, lang = "zh" 
     {
       x: 730,
       label: translate("share.statsAt", {}, lang),
-      value: stats.time,
-      color: ink,
-      size: 42
+      lines: [
+        { value: stats.day, size: 28, weight: 600 },
+        { value: stats.time, size: 44, weight: 700 }
+      ],
+      color: ink
     }
   ];
   ctx.textAlign = "center";
@@ -522,53 +535,47 @@ export async function drawShareCanvas(canvas, snapshot, token, { t, lang = "zh" 
     ctx.font = `500 20px ${body}`;
     ctx.fillText(column.label, column.x, statsY);
     ctx.fillStyle = column.color;
-    const valueSize = fitFont(ctx, column.value, column.size, 240, hand);
-    ctx.font = `400 ${valueSize}px ${hand}`;
-    ctx.fillText(column.value, column.x, statsY + 56);
+    if (column.lines) {
+      column.lines.forEach((line, index) => {
+        const valueSize = fitFont(ctx, line.value, line.size, 240, body, line.weight);
+        ctx.font = `${line.weight} ${valueSize}px ${body}`;
+        ctx.fillText(line.value, column.x, statsY + (index === 0 ? 44 : 88));
+      });
+    } else {
+      const valueSize = fitFont(ctx, column.value, column.size, 240, body, 700);
+      ctx.font = `700 ${valueSize}px ${body}`;
+      ctx.fillText(column.value, column.x, statsY + 56);
+    }
   }
   ctx.strokeStyle = line;
   ctx.lineWidth = 1.5;
   for (const x of [300, 600]) {
     ctx.beginPath();
-    ctx.moveTo(x, statsY - 20);
-    ctx.lineTo(x, statsY + 50);
+    ctx.moveTo(x, statsY - 18);
+    ctx.lineTo(x, statsY + 94);
     ctx.stroke();
   }
   ctx.textAlign = "left";
 
-  // Footer: wordmark, immutable version + full server stats time, honest mode
-  // note. statsAt is rendered in Asia/Shanghai and labelled UTC+8 explicitly.
+  // Footer: wordmark and the honest mode note only. The full stats time appears
+  // once in the stats bar above; no version or duplicate timestamp here.
   ctx.strokeStyle = line;
   ctx.lineWidth = 1.5;
   ctx.beginPath();
-  ctx.moveTo(72, 1112);
-  ctx.lineTo(width - 72, 1112);
+  ctx.moveTo(72, 1138);
+  ctx.lineTo(width - 72, 1138);
   ctx.stroke();
   ctx.fillStyle = ink;
-  ctx.font = `400 24px ${hand}`;
-  ctx.fillText(translate("share.cardTagline", {}, lang), 74, 1148);
+  ctx.font = englishCard ? `600 22px ${body}` : `400 24px ${hand}`;
+  ctx.fillText(translate("share.cardTagline", {}, lang), 74, 1174);
   try {
     const logo = await loadArt("/web/assets/hand/logo.webp");
-    ctx.drawImage(logo, width - 246, 1124, 172, 51);
+    ctx.drawImage(logo, width - 246, 1150, 172, 51);
   } catch (error) {
     throw error instanceof ShareRenderError
       ? error
       : new ShareRenderError("art", "logo failed to load");
   }
-  ctx.fillStyle = inkSoft;
-  ctx.font = `400 15px ${body}`;
-  ctx.fillText(
-    translate(
-      "share.cardStamp",
-      {
-        version: snapshot.version?.id ?? "",
-        stamp: stats.stamp
-      },
-      lang
-    ),
-    74,
-    1190
-  );
   const cardNote = translate(
     snapshot.mode === "demo" ? "share.demoNote" : "share.liveNote",
     {},
@@ -577,7 +584,7 @@ export async function drawShareCanvas(canvas, snapshot, token, { t, lang = "zh" 
   if (cardNote) {
     ctx.fillStyle = inkMuted;
     ctx.font = `400 15px ${body}`;
-    ctx.fillText(cardNote, 74, 1210);
+    ctx.fillText(cardNote, 74, 1220);
   }
 
   ctx.restore();
