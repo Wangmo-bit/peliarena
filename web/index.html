@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="description" content="Peliarena 鹈鹕大战：同一提示词下的手绘鹈鹕骑行作品盲选，选出你心中的擂主。">
   <title>Peliarena · 鹈鹕大战</title>
-  <link rel="icon" href="/web/assets/hand/logo.webp" type="image/webp">
+  <link rel="icon" href="/web/assets/hand/favicon.png?v=feedmark-v18" type="image/png" sizes="64x64">
   <link rel="preload" href="/web/assets/fonts/ma-shan-zheng/ma-shan-zheng-chinese-simplified-400-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/web/assets/fonts/ma-shan-zheng/face.css">
   <link rel="stylesheet" href="/web/styles/tokens.css">
@@ -21,6 +21,10 @@
         <img class="brand__logo" src="/web/assets/hand/logo.webp" width="302" height="90" alt="Peliarena" data-i18n-alt="a11y.logoAlt">
       </a>
       <div class="site-tools">
+        <a class="share-home" href="#/">
+          <svg class="icon icon--sm" aria-hidden="true"><use href="/web/assets/hand/icons.svg#icon-home"></use></svg>
+          <span data-i18n="share.home">回到首页</span>
+        </a>
         <div class="lang-switch" role="group" aria-label="语言" data-i18n-aria="a11y.language">
           <button class="lang-switch__btn is-active" type="button" data-lang="zh" lang="zh-CN" aria-pressed="true">中文</button>
           <span class="lang-switch__divider" aria-hidden="true"></span>
@@ -341,12 +345,6 @@
                 <p class="share__hint" data-i18n="share.qrHint">二维码指向当前站的分享快照。</p>
               </div>
             </div>
-            <div class="share__actions">
-              <a class="link-quiet" href="#/">
-                <svg class="icon icon--sm" aria-hidden="true"><use href="/web/assets/hand/icons.svg#icon-home"></use></svg>
-                <span data-i18n="share.home">回到首页</span>
-              </a>
-            </div>
           </div>
         </div>
         <p class="share__meta" id="share-meta" aria-live="polite"></p>
@@ -404,7 +402,7 @@
       <button class="dialog__close" type="button" data-close-dialog aria-label="关闭规则" data-i18n-aria="rules.close">
         <svg class="icon icon--lg" aria-hidden="true"><use href="/web/assets/hand/icons.svg#icon-close"></use></svg>
       </button>
-      <h2 class="dialog__title" id="rules-title" data-i18n="rules.title">PK前，记住三件事</h2>
+      <h2 class="dialog__title" id="rules-title" data-i18n="rules.title">PK前，记住四件事</h2>
       <span class="dialog__brush" aria-hidden="true"></span>
       <ol class="rules-list">
         <li class="rule-row">
@@ -424,11 +422,12 @@
             <span data-i18n="rules.rule3a">一轮 </span><span data-count="entries">—</span><span data-i18n="rules.rule3b"> 只鹈鹕，共 </span><span data-count="matches">—</span><span data-i18n="rules.rule3c"> 次选择。</span>
           </span>
         </li>
+        <li class="rule-row">
+          <span class="rule-row__num" aria-hidden="true"><img src="/web/assets/hand/feedback-4.png" width="160" height="160" alt=""></span>
+          <svg class="rule-row__icon" aria-hidden="true"><use href="/web/assets/hand/icons.svg#icon-bulb"></use></svg>
+          <span class="rule-row__text" data-i18n="rules.rule4">PK过程中不展示模型名称，败者揭晓时展示。</span>
+        </li>
       </ol>
-      <p class="dialog__tip">
-        <svg class="icon icon--sm" aria-hidden="true"><use href="/web/assets/hand/icons.svg#icon-bulb"></use></svg>
-        <span data-i18n="rules.tip">对战中不显示模型名称。</span>
-      </p>
       <div class="dialog__actions">
         <button class="btn btn--primary" type="button" data-action="confirm-rules">
           <span data-i18n="rules.confirm">知道了，开战</span>
@@ -495,7 +494,6 @@
       <button class="dialog__close" type="button" data-close-dialog aria-label="关闭联系信息" data-i18n-aria="dialog.contact.close">
         <svg class="icon icon--lg" aria-hidden="true"><use href="/web/assets/hand/icons.svg#icon-close"></use></svg>
       </button>
-      <p class="dialog__eyebrow" data-i18n="footer.contactEyebrow">联系</p>
       <h2 class="dialog__title" id="contact-title" data-i18n="dialog.contact.title">联系我们</h2>
       <span class="dialog__brush" aria-hidden="true"></span>
       <p class="dialog__body" id="contact-status" data-i18n="dialog.contact.pending">联系邮箱待配置，暂不展示虚构地址。</p>

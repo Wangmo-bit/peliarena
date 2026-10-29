@@ -92,7 +92,7 @@
   flex: 0 0 auto;
   width: var(--size-toggle-width);
   height: var(--size-toggle-height);
-  border: var(--border-ink) solid var(--color-line-strong);
+  border: var(--border-hairline) solid var(--color-line-strong);
   border-radius: var(--radius-pill);
   background-color: var(--color-paper-soft);
   transition:
@@ -102,7 +102,7 @@
 
 .music-toggle__knob {
   position: absolute;
-  top: var(--size-toggle-inset);
+  top: 50%;
   left: var(--size-toggle-inset);
   width: var(--size-toggle-knob);
   height: var(--size-toggle-knob);
@@ -110,6 +110,7 @@
   border-radius: var(--radius-circle);
   background-color: var(--color-paper-raised);
   box-shadow: var(--shadow-sticker);
+  transform: translateY(-50%);
   transition:
     transform var(--motion-duration-transition) var(--motion-easing-enter),
     background-color var(--motion-duration-transition) var(--motion-easing-enter),
@@ -129,11 +130,12 @@
   border-color: var(--color-on-blue);
   background-color: var(--color-on-blue);
   transform: translateX(
-    calc(
-      var(--size-toggle-width) - var(--size-toggle-knob) -
-        (2 * var(--size-toggle-inset)) - (2 * var(--border-ink))
+      calc(
+        var(--size-toggle-width) - var(--size-toggle-knob) -
+          (2 * var(--size-toggle-inset)) - (2 * var(--border-hairline))
+      )
     )
-  );
+    translateY(-50%);
 }
 
 .icon {
@@ -282,15 +284,36 @@
   display: inline-flex;
 }
 
+.share-home {
+  display: none;
+  align-items: center;
+  gap: var(--space-2xs);
+  min-height: var(--size-touch);
+  padding: 0 var(--space-xs);
+  color: var(--color-ink);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  white-space: nowrap;
+  border-radius: var(--radius-sm);
+}
+
+.app[data-view="share"] .share-home {
+  display: inline-flex;
+}
+
+.share-home:hover {
+  color: var(--color-blue-deep);
+}
+
 .pelican-mark {
   display: inline-block;
   flex: 0 0 auto;
-  width: var(--size-rule-icon);
-  height: var(--size-rule-icon);
-  background-image: url("/web/assets/hand/logo.webp");
+  width: var(--size-brand-mark-width);
+  height: var(--size-brand-mark-height);
+  background-image: url("/web/assets/hand/brand-mark.png");
   background-repeat: no-repeat;
-  background-position: right center;
-  background-size: auto 100%;
+  background-position: center;
+  background-size: contain;
 }
 
 .demo-chip {
@@ -345,7 +368,7 @@
   max-height: calc(100svh - (2 * var(--size-gutter-phone)));
   overflow: auto;
   padding: var(--space-2xl) var(--space-xl) var(--space-xl);
-  border: var(--border-ink) solid var(--color-ink);
+  border: 0;
   outline: var(--border-hairline) solid var(--color-line-strong);
   outline-offset: calc(-1 * var(--space-xs));
   border-radius: var(--radius-sketch-lg);
@@ -494,6 +517,7 @@
 .rule-row__icon {
   width: var(--size-feedback-icon);
   height: var(--size-feedback-icon);
+  color: var(--color-blue);
   object-fit: contain;
 }
 
@@ -700,6 +724,44 @@
   }
 }
 
+@media (max-width: 47.999rem) {
+  .app[data-view="share"] .brand {
+    width: var(--size-touch);
+    height: var(--size-touch);
+    background-image: url("/web/assets/hand/brand-mark.png");
+    background-repeat: no-repeat;
+    background-position: center;
+    background-size: contain;
+  }
+
+  .app[data-view="share"] .brand__logo {
+    display: none;
+  }
+
+  .app[data-view="share"] .share-home {
+    padding: 0 var(--space-2xs);
+  }
+
+  .app[data-view="share"] .share-home .icon {
+    display: none;
+  }
+}
+
+@media (max-width: 22.5rem) {
+  .app[data-view="share"] .site-header {
+    padding-right: var(--space-sm);
+    padding-left: var(--space-sm);
+  }
+
+  .app[data-view="share"] .site-tools {
+    gap: var(--space-2xs);
+  }
+
+  .app[data-view="share"] .lang-switch {
+    gap: 0;
+  }
+}
+
 @media (min-width: 48rem) {
   .site-header {
     min-height: var(--size-header-height);
@@ -750,7 +812,8 @@
   .site-footer__back,
   .link-quiet,
   .dialog__close,
-  .music-toggle {
+  .music-toggle,
+  .music-toggle__knob {
     transition: none;
   }
 

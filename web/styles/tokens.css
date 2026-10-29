@@ -174,7 +174,11 @@
   --size-toggle-width: 2.75rem;
   --size-toggle-height: 1.5rem;
   --size-toggle-knob: 1.25rem;
-  --size-toggle-inset: 0.125rem;
+  --size-toggle-inset: calc(
+    (var(--size-toggle-height) - var(--size-toggle-knob) - (2 * var(--border-hairline))) / 2
+  );
+  --size-brand-mark-width: 2.75rem;
+  --size-brand-mark-height: 1.5rem;
   --size-loading-art-phone-height: 12.75rem;
 
   /* 14. Opacity roles (no independent colour-drift scale) */
