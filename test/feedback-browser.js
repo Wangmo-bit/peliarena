@@ -1,5 +1,5 @@
 /*
- * Peliarena v1.7 feedback browser acceptance.
+ * Peliarena v1.8 feedback browser acceptance.
  *
  * Run directly:
  *   node test/feedback-browser.js
@@ -17,6 +17,8 @@
  * - slow/failed next-challenger image keeps votes locked and offers retry
  * - music default off, real play/pause, stable label and aria-pressed, failures
  * - real PNG/QR preview through the browser canvas, not a mocked API
+ * - v1.8 rules copy has four items; old and new share pages/PNGs each show one
+ *   full statsAt date+time+UTC+8 and no prompt version
  */
 
 import path from "node:path";
@@ -746,7 +748,37 @@ async function main() {
       await page.click("#start-button");
       await page.waitForFunction(() => document.querySelector("#rules-dialog")?.open, undefined, { timeout: 5000 });
       const rulesTitle = await page.locator("#rules-title").textContent();
-      check(rulesTitle.trim() === "PK前，记住三件事", `rules title is "${rulesTitle}"`);
+      check(rulesTitle.trim() === "PK前，记住四件事", `rules title is "${rulesTitle}"`);
+      const rulesCopy = await page.evaluate(async () => {
+        const i18n = await import("/web/i18n.mjs");
+        const node = document.querySelector('#rules-dialog [data-i18n="rules.rule4"]');
+        return {
+          zhRule4: i18n.t("rules.rule4", {}, "zh"),
+          enTitle: i18n.t("rules.title", {}, "en"),
+          enRule4: i18n.t("rules.rule4", {}, "en"),
+          domRule4: node
+            ? { text: node.textContent.trim(), visible: node.getClientRects().length > 0 }
+            : null
+        };
+      });
+      check(
+        rulesCopy.zhRule4.includes("模型名称") && rulesCopy.zhRule4.includes("败者"),
+        `Chinese rule 4 is not accurate: ${rulesCopy.zhRule4}`
+      );
+      check(
+        rulesCopy.enTitle === "Before PK, remember four things",
+        `English rules title is "${rulesCopy.enTitle}"`
+      );
+      check(
+        /model names/i.test(rulesCopy.enRule4) && /loser/i.test(rulesCopy.enRule4),
+        `English rule 4 is not accurate: ${rulesCopy.enRule4}`
+      );
+      if (rulesCopy.domRule4) {
+        check(
+          rulesCopy.domRule4.visible && rulesCopy.domRule4.text === rulesCopy.zhRule4,
+          `rules dialog rule 4 does not match its dictionary: ${JSON.stringify(rulesCopy.domRule4)}`
+        );
+      }
       const rulesDemoHidden = await page.evaluate(() => {
         const node = document.querySelector("#rules-demo");
         return !node || node.hidden || node.getClientRects().length === 0;
@@ -1015,14 +1047,20 @@ async function main() {
       initScript: () => {
         window.__shareDraws = [];
         const fillText = CanvasRenderingContext2D.prototype.fillText;
-        CanvasRenderingContext2D.prototype.fillText = function (text, ...rest) {
-          window.__shareDraws.push({ text: String(text), font: this.font });
-          return fillText.call(this, text, ...rest);
+        CanvasRenderingContext2D.prototype.fillText = function (text, x, y, ...rest) {
+          window.__shareDraws.push({
+            text: String(text),
+            font: this.font,
+            x,
+            y,
+            align: this.textAlign
+          });
+          return fillText.call(this, text, x, y, ...rest);
         };
       }
     });
     try {
-      async function readShare(token) {
+      async function readShare(token, snapshot) {
         const page = shareContext.page;
         await page.evaluate(() => {
           window.__shareDraws = [];
@@ -1046,7 +1084,7 @@ async function main() {
           token,
           { timeout: 30000 }
         );
-        return page.evaluate(() => {
+        return page.evaluate((expected) => {
           const qr = document.querySelector("#share-qr");
           let qrPixels = 0;
           if (qr instanceof HTMLCanvasElement) {
@@ -1055,6 +1093,20 @@ async function main() {
               if (data[index] !== 255 || data[index + 1] !== 255 || data[index + 2] !== 255) qrPixels += 1;
             }
           }
+          const locale = expected.lang === "en" ? "en-GB" : "zh-CN";
+          const day = new Intl.DateTimeFormat(locale, {
+            timeZone: "Asia/Shanghai",
+            year: "numeric",
+            month: "2-digit",
+            day: "2-digit"
+          }).format(new Date(expected.statsAt));
+          const time = new Intl.DateTimeFormat(locale, {
+            timeZone: "Asia/Shanghai",
+            hour: "2-digit",
+            minute: "2-digit",
+            hourCycle: "h23"
+          }).format(new Date(expected.statsAt));
+          const draws = window.__shareDraws ?? [];
           return {
             token: document.querySelector("#share-preview")?.dataset.token ?? "",
             natural: [
@@ -1062,25 +1114,73 @@ async function main() {
               document.querySelector("#share-preview")?.naturalHeight ?? 0
             ],
             meta: document.querySelector("#share-meta")?.textContent ?? "",
-            draws: (window.__shareDraws ?? []).map((draw) => draw.text),
+            viewText: document.querySelector("#view-share")?.innerText ?? "",
+            draws: draws.map((draw) => draw.text),
+            drawDetails: draws,
+            expectedStats: { day, time, stamp: `${day} ${time}` },
             qrPixels,
             body: document.body.innerText
           };
-        });
+        }, snapshot);
       }
 
-      const oldCard = await readShare(oldToken);
+      function assertShareFacts(card, snapshot, label) {
+        const { day, time, stamp } = card.expectedStats;
+        check(
+          card.meta.includes(stamp) && card.meta.includes("UTC+8"),
+          `${label} share meta lacks the full stats time: ${card.meta}`
+        );
+        check(
+          card.meta.split(day).length - 1 === 1 && card.meta.split(time).length - 1 === 1,
+          `${label} share meta repeats or misses the stats time: ${card.meta}`
+        );
+        check(
+          card.viewText.split(day).length - 1 === 1 &&
+            card.viewText.split(time).length - 1 === 1,
+          `${label} share page DOM repeats or misses the stats time: ${card.viewText}`
+        );
+        check(
+          !card.viewText.includes(snapshot.version.id) &&
+            !/提示词|Prompt|版本|生成于|Snapshot created|rank|第\s*\d+\s*名/i.test(card.viewText),
+          `${label} share page DOM still exposes version/rank/created wording`
+        );
+        check(
+          !card.meta.includes(snapshot.version.id) &&
+            !/提示词|Prompt|版本|生成于|Snapshot created|rank|第\s*\d+\s*名/i.test(card.meta),
+          `${label} share meta still exposes version/rank/created wording: ${card.meta}`
+        );
+        check(
+          card.draws.filter((text) => text === day).length === 1 &&
+            card.draws.filter((text) => text === time).length === 1,
+          `${label} share card does not draw exactly one full stats time: ${card.draws.join(" | ")}`
+        );
+        check(
+          !card.draws.some(
+            (text) => text.includes(snapshot.version.id) || /提示词|Prompt/.test(text)
+          ),
+          `${label} share card still draws the prompt version`
+        );
+        check(
+          card.draws.includes(String(snapshot.roundWins)) &&
+            card.draws.includes(String(snapshot.siteRank)),
+          `${label} share card lost its wins/rank values`
+        );
+      }
+
+      const oldCard = await readShare(oldToken, { ...oldSnapshot, lang: "zh" });
       check(oldCard.natural[0] === 900 && oldCard.natural[1] === 1260, "legacy share preview is not a real 900x1260 PNG");
       check(oldCard.qrPixels > 100, "legacy share QR canvas is blank");
       check(oldCard.draws.includes("GPT-4.1"), `legacy share did not draw the alias: ${oldCard.draws.join(" | ")}`);
       check(!oldCard.draws.some((text) => /Demo\s+Sample/i.test(text)), "legacy share still draws Demo Sample");
+      assertShareFacts(oldCard, oldSnapshot, "legacy");
       await noDemoWording(shareContext.page, "legacy share");
 
-      const newCard = await readShare(newToken);
+      const newCard = await readShare(newToken, { ...newShare, lang: "zh" });
       check(newCard.natural[0] === 900 && newCard.natural[1] === 1260, "new share preview is not a real 900x1260 PNG");
       check(newCard.qrPixels > 100, "new share QR canvas is blank");
       check(newCard.draws.includes("GPT-4.1"), `new share did not draw GPT-4.1: ${newCard.draws.join(" | ")}`);
       check(!newCard.draws.some((text) => /Demo\s+Sample/i.test(text)), "new share draws a legacy name");
+      assertShareFacts(newCard, newShare, "current");
       await noDemoWording(shareContext.page, "new share");
       assertArtRevision(shareContext.artRequests, "share PNG");
       evidence.shares = {
@@ -1091,13 +1191,17 @@ async function main() {
           noDemoWord: !oldCard.draws.some((text) => /Demo\s+Sample/i.test(text)),
           natural: oldCard.natural,
           qrPixels: oldCard.qrPixels,
+          meta: oldCard.meta,
+          stats: oldCard.expectedStats,
           jsonHash: oldHash
         },
         current: {
           token: newToken,
           aliasDrawn: newCard.draws.includes("GPT-4.1"),
           natural: newCard.natural,
-          qrPixels: newCard.qrPixels
+          qrPixels: newCard.qrPixels,
+          meta: newCard.meta,
+          stats: newCard.expectedStats
         }
       };
     } finally {

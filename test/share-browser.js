@@ -15,6 +15,14 @@
  * tokens. Section C adds real-delay regressions for the two late intent
  * callbacks: a slow entry detail and a slow share POST must never overwrite a
  * newer view, navigate back, ghost-toast or unlock a newer request's button.
+ *
+ * v1.8 checks the same real snapshot through a UTC browser: the page DOM and
+ * the PNG each carry exactly one full statsAt date+time+UTC+8 with no prompt
+ * version; the PNG keeps 900x1260, draws the actual complete artwork without
+ * crop/distortion, and uses the readable body face for Latin model names,
+ * numbers, times and the English title while keeping the hand-drawn Chinese
+ * title/decorations. The header share-home link is accepted once the visual
+ * branch lands, with the in-page fallback kept for this branch.
  */
 async page => {
   const check = (condition, message) => {
@@ -159,6 +167,103 @@ async page => {
     return context;
   };
 
+  /* Record each offscreen share canvas separately, then map the published PNG
+     data URL back to the exact canvas that produced it. The mapping is what
+     keeps late abandoned renders out of the visible-card assertions. */
+  function installShareProbe(context) {
+    return context.addInitScript(() => {
+      window.__shareDraws = [];
+      window.__shareBlobs = [];
+      window.__shareRenders = [];
+      const renderFor = (canvas) => {
+        let record = window.__shareRenders.find((entry) => entry.canvas === canvas);
+        if (!record) {
+          record = {
+            canvas,
+            draws: [],
+            images: [],
+            blob: null,
+            dataUrl: null,
+            width: 0,
+            height: 0
+          };
+          window.__shareRenders.push(record);
+        }
+        return record;
+      };
+      const fillText = CanvasRenderingContext2D.prototype.fillText;
+      CanvasRenderingContext2D.prototype.fillText = function (text, x, y, ...rest) {
+        const handFamily = (this.font.match(/"([^"]+)"/) ?? [])[1] ?? null;
+        const handLike = handFamily === "Ma Shan Zheng" || handFamily === "Peliarena Hand Retry";
+        const draw = {
+          text: String(text),
+          font: this.font,
+          ready: document.fonts
+            ? handLike
+              ? document.fonts.check(`400 84px "${handFamily}"`, String(text))
+              : document.fonts.check(this.font, String(text))
+            : true,
+          x,
+          y,
+          align: this.textAlign
+        };
+        renderFor(this.canvas).draws.push(draw);
+        window.__shareDraws.push(draw);
+        return fillText.call(this, text, x, y, ...rest);
+      };
+      const drawImage = CanvasRenderingContext2D.prototype.drawImage;
+      CanvasRenderingContext2D.prototype.drawImage = function (image, ...args) {
+        if (image instanceof HTMLImageElement) {
+          let path = "";
+          let revision = null;
+          try {
+            const url = new URL(image.currentSrc || image.src);
+            path = url.pathname;
+            revision = url.searchParams.get("artrev");
+          } catch {
+            /* keep an unparseable source out of the evidence */
+          }
+          renderFor(this.canvas).images.push({
+            src: image.currentSrc || image.src,
+            path,
+            revision,
+            natural: [image.naturalWidth, image.naturalHeight],
+            args
+          });
+        }
+        return drawImage.call(this, image, ...args);
+      };
+      const toBlob = HTMLCanvasElement.prototype.toBlob;
+      HTMLCanvasElement.prototype.toBlob = function (callback, type, quality) {
+        const record = renderFor(this);
+        window.__shareBlobs.push({ width: this.width, height: this.height });
+        return toBlob.call(
+          this,
+          (value) => {
+            record.blob = value;
+            record.width = this.width;
+            record.height = this.height;
+            callback(value);
+          },
+          type,
+          quality
+        );
+      };
+      const readAsDataURL = FileReader.prototype.readAsDataURL;
+      FileReader.prototype.readAsDataURL = function (blob) {
+        this.addEventListener(
+          "load",
+          () => {
+            const record = window.__shareRenders.find((entry) => entry.blob === blob);
+            if (record) record.dataUrl = this.result;
+          },
+          { once: true }
+        );
+        return readAsDataURL.call(this, blob);
+      };
+    });
+  }
+
   const evidence = {
     origin,
     mode: meta.mode,
@@ -181,8 +286,21 @@ async page => {
     }
   };
 
-  async function readCard(target) {
-    return target.evaluate(async () => {
+  function cardExpectations(round, lang = "zh") {
+    const shareData = round.share;
+    return {
+      lang,
+      statsAt: shareData.statsAt,
+      championName: shareData.champion.name,
+      versionId: shareData.version?.id ?? "",
+      roundWins: shareData.roundWins,
+      siteRank: shareData.siteRank,
+      artPath: new URL(shareData.champion.artUrl, origin).pathname
+    };
+  }
+
+  async function readCard(target, expected) {
+    return target.evaluate(async (snapshot) => {
       const image = document.querySelector("#share-preview");
       const button = document.querySelector('[data-action="download-share"]');
       const prefix = "data:image/png;base64,";
@@ -193,9 +311,28 @@ async page => {
         value.charCodeAt(0)
       );
       const digest = await crypto.subtle.digest("SHA-256", bytes);
-      const draws = window.__shareDraws ?? [];
+      const renders = window.__shareRenders ?? [];
+      /* Map the published data URL back to the exact offscreen canvas that
+         produced it. Late abandoned renders may draw later; they must not be
+         mistaken for the card the user sees. */
+      const current = renders.find((render) => render.dataUrl === image.src) ?? null;
+      const draws = current?.draws ?? [];
+      const locale = snapshot.lang === "en" ? "en-GB" : "zh-CN";
+      const day = new Intl.DateTimeFormat(locale, {
+        timeZone: "Asia/Shanghai",
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit"
+      }).format(new Date(snapshot.statsAt));
+      const time = new Intl.DateTimeFormat(locale, {
+        timeZone: "Asia/Shanghai",
+        hour: "2-digit",
+        minute: "2-digit",
+        hourCycle: "h23"
+      }).format(new Date(snapshot.statsAt));
       return {
         ready: true,
+        expected: snapshot,
         token: image.dataset.token ?? null,
         lang: image.dataset.lang ?? null,
         natural: [image.naturalWidth, image.naturalHeight],
@@ -204,6 +341,7 @@ async page => {
           .join(""),
         bytes: bytes.length,
         meta: document.querySelector("#share-meta")?.textContent ?? "",
+        viewText: document.querySelector("#view-share")?.innerText ?? "",
         downloadDisabled: Boolean(button?.disabled),
         pendingHidden: document.querySelector("#share-pending")?.hidden ?? false,
         errorHidden: document.querySelector("#share-error")?.hidden ?? false,
@@ -211,13 +349,138 @@ async page => {
         toastText: document.querySelector("#toast")?.textContent ?? "",
         draws: draws.length,
         blobs: (window.__shareBlobs ?? []).length,
+        currentMatched: Boolean(current),
         allFontsReady: draws.every((draw) => draw.ready),
         handDraws: draws.filter(
           (draw) => draw.font.includes("Ma Shan Zheng") || draw.font.includes("Peliarena Hand Retry")
         ).length,
-        drawTexts: draws.map((draw) => draw.text)
+        drawTexts: draws.map((draw) => draw.text),
+        drawDetails: draws.map((draw) => ({
+          text: draw.text,
+          font: draw.font,
+          ready: draw.ready,
+          x: draw.x,
+          y: draw.y,
+          align: draw.align
+        })),
+        artDraws: current?.images ?? [],
+        expectedStats: { day, time, stamp: `${day} ${time}` }
       };
-    });
+    }, expected);
+  }
+
+  const HAND_FONT = /Ma Shan Zheng|Peliarena Hand Retry/;
+  const CARD_LABELS = {
+    zh: { wins: "本轮战绩", rank: "统计时名次", stats: "统计时间 · UTC+8", title: "我选中的" },
+    en: { wins: "ROUND WINS", rank: "RANK AT STATS", stats: "STATS AT · UTC+8", title: "MY PICK" }
+  };
+
+  function assertShareMeta(card, label) {
+    const expected = card.expected;
+    const { day, time, stamp } = card.expectedStats;
+    const meta = card.meta;
+    const pageText = card.viewText;
+    check(card.currentMatched, `${label} published data URL did not match its own canvas render`);
+    check(
+      meta.includes(stamp) && meta.includes("UTC+8"),
+      `${label} meta lacks the full stats date/time/timezone: ${meta}`
+    );
+    check(
+      meta.split(day).length - 1 === 1 && meta.split(time).length - 1 === 1,
+      `${label} meta repeats or misses the stats date/time: ${meta}`
+    );
+    check(
+      pageText.split(day).length - 1 === 1 && pageText.split(time).length - 1 === 1,
+      `${label} page DOM (preview image excluded) repeats or misses the stats time: ${pageText}`
+    );
+    check(
+      !meta.includes(expected.versionId) &&
+        !pageText.includes(expected.versionId) &&
+        !/提示词|Prompt|版本|生成于|Snapshot created|rank|第\s*\d+\s*名/i.test(pageText),
+      `${label} page DOM still exposes version/rank/created wording: ${pageText}`
+    );
+    check(
+      !/提示词|Prompt|版本|生成于|Snapshot created|rank|第\s*\d+\s*名/i.test(meta),
+      `${label} meta still exposes version/rank/created wording: ${meta}`
+    );
+  }
+
+  function assertCardStats(card, label) {
+    const expected = card.expected;
+    const labels = CARD_LABELS[expected.lang];
+    const details = card.drawDetails;
+    const texts = card.drawTexts;
+    const hand = (draw) => HAND_FONT.test(draw.font);
+    check(card.currentMatched, `${label} could not attribute the PNG to its own canvas`);
+    check(
+      card.allFontsReady,
+      `${label} drew canvas text before its font was ready: ${JSON.stringify(
+        details.filter((draw) => !draw.ready)
+      )}`
+    );
+    check(card.natural[0] === 900 && card.natural[1] === 1260, `${label} PNG is not 900x1260`);
+
+    const dayDraws = details.filter((draw) => draw.text === card.expectedStats.day);
+    const timeDraws = details.filter((draw) => draw.text === card.expectedStats.time);
+    check(dayDraws.length === 1, `${label} draws the stats date ${dayDraws.length} times`);
+    check(timeDraws.length === 1, `${label} draws the stats time ${timeDraws.length} times`);
+    check(
+      Math.abs(dayDraws[0].x - timeDraws[0].x) <= 0.5 && timeDraws[0].y > dayDraws[0].y,
+      `${label} date/time are not two lines of one centred field`
+    );
+    check(
+      !hand(dayDraws[0]) && !hand(timeDraws[0]) && dayDraws[0].align === "center",
+      `${label} date/time use the brush font instead of a readable face`
+    );
+
+    check(texts.includes(labels.wins), `${label} lost the round-wins label`);
+    check(texts.includes(labels.rank), `${label} lost the stats-time rank label`);
+    check(texts.includes(labels.stats), `${label} lost the stats-time label`);
+    check(texts.includes(String(expected.roundWins)), `${label} lost the wins value`);
+    check(texts.includes(String(expected.siteRank)), `${label} lost the rank value`);
+
+    const nameDraw = details.find((draw) => draw.text === expected.championName);
+    check(nameDraw, `${label} did not draw the champion name ${expected.championName}`);
+    check(!hand(nameDraw), `${label} model name uses the brush font instead of a readable face`);
+
+    for (const value of [String(expected.roundWins), String(expected.siteRank)]) {
+      const valueDraw = details.find((draw) => draw.text === value);
+      check(valueDraw, `${label} lost numeric value ${value}`);
+      check(!hand(valueDraw), `${label} numeric value ${value} uses the brush font`);
+    }
+
+    check(
+      !texts.some((text) => text.includes(expected.versionId) || /提示词|Prompt/.test(text)),
+      `${label} still draws the prompt version`
+    );
+
+    if (expected.lang === "zh") {
+      const titleDraw = details.find((draw) => draw.text === labels.title);
+      check(titleDraw && hand(titleDraw), `${label} lost the Chinese hand-drawn title`);
+    } else {
+      const titleDraw = details.find((draw) => draw.text === labels.title);
+      check(titleDraw && !hand(titleDraw), `${label} English title is not a readable body face`);
+    }
+
+    const art = card.artDraws.find((draw) => draw.path === expected.artPath);
+    check(art, `${label} did not draw the real champion artwork ${expected.artPath}`);
+    check(art.args.length === 4, `${label} cropped the source artwork`);
+    check(art.revision === "feedback-v17", `${label} artwork lacks the current art revision`);
+    const [dx, dy, dw, dh] = art.args;
+    const [naturalWidth, naturalHeight] = art.natural;
+    check(naturalWidth > 0 && naturalHeight > 0, `${label} artwork has no intrinsic pixels`);
+    check(
+      Math.abs(dw / dh - naturalWidth / naturalHeight) < 0.01,
+      `${label} artwork is distorted: ${naturalWidth}x${naturalHeight} -> ${dw}x${dh}`
+    );
+    check(
+      dx >= 90 - 0.5 &&
+        dy >= 376 - 0.5 &&
+        dx + dw <= 810 + 0.5 &&
+        dy + dh <= 896 + 0.5 &&
+        Math.abs(dy + dh - 896) <= 0.5,
+      `${label} artwork is not fully contained in its card frame`
+    );
   }
 
   function waitForCard(target, token) {
@@ -373,7 +636,8 @@ async page => {
     const guest = await newContext({
       acceptDownloads: true,
       viewport: { width: 1440, height: 900 },
-      locale: "zh-CN"
+      locale: "zh-CN",
+      timezoneId: "UTC"
     });
     const g = await guest.newPage();
     const guestErrors = [];
@@ -384,24 +648,7 @@ async page => {
     g.on("request", (request) => {
       if (request.method() === "POST" && request.url().endsWith("/api/shares")) guestSharePosts += 1;
     });
-    await g.addInitScript(() => {
-      window.__shareDraws = [];
-      window.__shareBlobs = [];
-      const fillText = CanvasRenderingContext2D.prototype.fillText;
-      CanvasRenderingContext2D.prototype.fillText = function (text, x, y, ...rest) {
-        window.__shareDraws.push({
-          text: String(text),
-          font: this.font,
-          ready: document.fonts ? document.fonts.check(this.font, String(text)) : true
-        });
-        return fillText.call(this, text, x, y, ...rest);
-      };
-      const toBlob = HTMLCanvasElement.prototype.toBlob;
-      HTMLCanvasElement.prototype.toBlob = function (callback, type) {
-        window.__shareBlobs.push({ width: this.width, height: this.height });
-        return toBlob.call(this, callback, type);
-      };
-    });
+    await installShareProbe(guest);
     await g.route("**/*.woff2", async (route) => {
       await sleep(3000);
       await route.continue();
@@ -452,21 +699,14 @@ async page => {
       location.hash = `#/share/${token}`;
     }, seven.token);
     await waitForCard(g, seven.token);
-    const ready = await readCard(g);
+    const ready = await readCard(g, cardExpectations(seven));
     check(ready.token === seven.token, `published snapshot is ${ready.token}, expected B`);
     check(ready.lang === "zh", `unexpected published language ${ready.lang}`);
     check(ready.natural[0] === 900 && ready.natural[1] === 1260, "published PNG is not 900x1260");
     check(!ready.downloadDisabled, "download must be enabled after publication");
     check(ready.pendingHidden && ready.errorHidden, "pending/error state was not cleared");
-    check(
-      ready.meta.includes("UTC+8") &&
-        /\d{2}:\d{2}/.test(ready.meta) &&
-        ready.meta.includes(seven.share.version.id) &&
-        ready.meta.includes(String(seven.share.siteRank)) &&
-        ready.meta.includes("统计时"),
-      `share meta lacks version/time/rank facts: ${ready.meta}`
-    );
-    check(ready.allFontsReady, "at least one canvas text run happened before its font was ready");
+    assertShareMeta(ready, "ready share");
+    assertCardStats(ready, "ready share");
     check(ready.handDraws > 0, "no hand-drawn font run was captured");
     check(
       ready.drawTexts.includes("我选中的") && ready.drawTexts.includes("骑行之王"),
@@ -481,10 +721,11 @@ async page => {
       await g.waitForFunction(() => (window.__shareBlobs ?? []).length >= 2, { timeout: 15000 });
     }
     await sleep(500);
-    const afterLate = await readCard(g);
+    const afterLate = await readCard(g, cardExpectations(seven));
     check(afterLate.token === seven.token, `late A publish replaced B with ${afterLate.token}`);
     check(afterLate.hash === ready.hash, "late A overwrote the published B PNG");
     check(afterLate.meta === ready.meta, "late A overwrote the published B metadata");
+    check(afterLate.currentMatched, "the published B PNG lost its own canvas mapping");
     check(afterLate.toastHidden && !afterLate.toastText, "a late render produced a ghost toast");
     check(afterLate.blobs >= 2, "the delayed 1-win render never completed, race was not exercised");
     const qrAfterLate = await qrMatches(g, seven.token);
@@ -508,17 +749,14 @@ async page => {
       seven.token,
       { timeout: 30000 }
     );
-    const english = await readCard(g);
+    const english = await readCard(g, cardExpectations(seven, "en"));
     check(english.token === seven.token, "locale change switched the share token");
     check(english.hash !== ready.hash, "locale change did not publish the English PNG");
-    check(english.allFontsReady, "English card text was drawn before its font was ready");
+    assertShareMeta(english, "English share");
+    assertCardStats(english, "English share");
     check(
       english.drawTexts.includes("MY PICK") && english.drawTexts.includes("RIDE KING"),
-      "English brush title was not drawn"
-    );
-    check(
-      english.meta.includes("UTC+8") && english.meta.includes(String(seven.share.siteRank)),
-      `English share meta lacks facts: ${english.meta}`
+      "English title was not drawn"
     );
     const qrEnglish = await qrMatches(g, seven.token);
     check(qrEnglish.ok, "locale change changed the QR payload");
@@ -555,6 +793,32 @@ async page => {
     await sleep(400);
     await g.screenshot({ path: "/tmp/peliarena-share-390.png" });
 
+    /* The back-home link is being moved to the shared header (class
+       share-home) by the visual branch. Accept either its header form or the
+       current in-page fallback here, but once the header form exists it must be
+       the only visible back-home entry and carry the real link contract. */
+    const shareHome = await g.evaluate(() => {
+      const header = document.querySelector(".site-header a.share-home");
+      const fallback = document.querySelector("#view-share a[href='#/']");
+      const link = header ?? fallback;
+      return {
+        header: Boolean(header),
+        href: link?.getAttribute("href") ?? null,
+        i18n: link?.getAttribute("data-i18n") ?? null,
+        classes: link?.className ?? "",
+        dataAction: link?.getAttribute("data-action") ?? null,
+        visibleLinks: [header, fallback].filter(
+          (element) => element instanceof HTMLElement && element.getClientRects().length > 0
+        ).length
+      };
+    });
+    check(shareHome.href === "#/", `share back-home link href is ${shareHome.href}`);
+    check(shareHome.visibleLinks === 1, "share page exposes duplicate visible back-home links");
+    if (shareHome.header) {
+      check(shareHome.classes.split(/\s+/).includes("share-home"), "header home link lacks share-home");
+      check(shareHome.i18n === "share.home", "header home link lacks data-i18n=share.home");
+    }
+
     // Leaving while a delayed card is still preparing must not toast or error.
     const leaveGuest = await newContext({
       acceptDownloads: true,
@@ -584,9 +848,15 @@ async page => {
     }));
     check(beforeLeave.pendingVisible && beforeLeave.downloadDisabled, "leave test did not start before publication");
     check(beforeLeave.previewHidden && beforeLeave.errorHidden, "leave test published a partial card");
-    await lp.evaluate(() => {
-      location.hash = "#/";
+    const clickedHome = await lp.evaluate(() => {
+      const header = document.querySelector(".site-header a.share-home");
+      const fallback = document.querySelector("#view-share a[href='#/']");
+      const link = header ?? fallback;
+      if (!(link instanceof HTMLAnchorElement)) return false;
+      link.click();
+      return true;
     });
+    check(clickedHome, "the share page has no real back-home anchor to click");
     await sleep(5000);
     const afterLeave = await lp.evaluate(() => ({
       hash: location.hash,
@@ -623,6 +893,7 @@ async page => {
       viewport: { width: 1440, height: 900 },
       locale: "zh-CN"
     });
+    await installShareProbe(fontGuest);
     const fp = await fontGuest.newPage();
     let fontPosts = 0;
     fp.on("request", (request) => {
@@ -645,15 +916,11 @@ async page => {
     await fp.unroute("**/*.woff2");
     await fp.click("#share-error-retry");
     await waitForCard(fp, one.token);
-    const fontRetry = await readCard(fp);
+    const fontRetry = await readCard(fp, cardExpectations(one));
     check(fontRetry.token === one.token, "font retry left the snapshot");
     check(fontRetry.natural[0] === 900 && fontRetry.natural[1] === 1260, "font retry PNG is wrong");
-    check(
-      fontRetry.meta.includes(String(one.share.siteRank)) &&
-        fontRetry.meta.includes(one.share.version.id) &&
-        fontRetry.meta.includes("UTC+8"),
-      `font retry changed the snapshot facts: ${fontRetry.meta}`
-    );
+    assertShareMeta(fontRetry, "font retry share");
+    assertCardStats(fontRetry, "font retry share");
     check(fontPosts === 0, "font retry created a new share");
 
     // Explicit artwork failure + retry on the same snapshot.
@@ -662,6 +929,7 @@ async page => {
       viewport: { width: 1440, height: 900 },
       locale: "zh-CN"
     });
+    await installShareProbe(artGuest);
     const ap = await artGuest.newPage();
     let artPosts = 0;
     ap.on("request", (request) => {
@@ -681,9 +949,11 @@ async page => {
     await ap.unroute(/\/api\/art\//);
     await ap.click("#share-error-retry");
     await waitForCard(ap, one.token);
-    const artRetry = await readCard(ap);
+    const artRetry = await readCard(ap, cardExpectations(one));
     check(artRetry.token === one.token, "artwork retry left the snapshot");
     check(artRetry.natural[0] === 900 && artRetry.natural[1] === 1260, "artwork retry PNG is wrong");
+    assertShareMeta(artRetry, "artwork retry share");
+    assertCardStats(artRetry, "artwork retry share");
     check(artPosts === 0, "artwork retry created a new share");
 
     evidence.share = {
@@ -694,6 +964,7 @@ async page => {
         natural: ready.natural,
         bytes: ready.bytes,
         meta: ready.meta,
+        stats: ready.expectedStats,
         allFontsReady: ready.allFontsReady,
         handDraws: ready.handDraws,
         blobs: ready.blobs
@@ -721,12 +992,23 @@ async page => {
         pngSize: [png.readUInt32BE(16), png.readUInt32BE(20)]
       },
       leave: afterLeave,
+      shareHome,
       sharePosts: guestSharePosts,
       consoleErrors: guestErrors,
       fontFailure,
-      fontRetry: { token: fontRetry.token, meta: fontRetry.meta, posts: fontPosts },
+      fontRetry: {
+        token: fontRetry.token,
+        meta: fontRetry.meta,
+        stats: fontRetry.expectedStats,
+        posts: fontPosts
+      },
       artFailure,
-      artRetry: { token: artRetry.token, posts: artPosts }
+      artRetry: {
+        token: artRetry.token,
+        meta: artRetry.meta,
+        stats: artRetry.expectedStats,
+        posts: artPosts
+      }
     };
 
     /* ------------------------------------------------------------------ */
