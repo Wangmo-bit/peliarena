@@ -38,6 +38,36 @@ text remain real DOM/canvas content.
 The visible H1/H2 always keeps an accessible text alternative (the real title
 copy); English uses the bundled hand font, not an extra generated image.
 
+### v1.8 complete pelican mark, favicon and rule-4 numeral
+
+These three assets are project-owned derivations; the original review render and
+`logo.webp` are never modified.
+
+- `brand-mark.png` (236 × 124, RGBA, transparent) is a crop of the existing
+  `web/assets/hand/logo.webp` (302 × 90). Source crop: left 182, top 4,
+  right 302, bottom 70 — the complete pelican head, beak and the three yellow
+  dashes, **without** the Peliarena wordmark. The flat paper background
+  (`#f6fafd`) was colour-keyed to alpha against the two ink colours already in
+  the logo (dark blue and yellow), then the clean mark was supersampled 4× and
+  reduced to 236 × 124 with Lanczos. This is the same complete mark used in
+  the footer; it is not redrawn or stretched.
+- `favicon.png` (64 × 64, RGBA, transparent) places the same extracted mark at
+  58 px wide, centred on a transparent square so the whole head + yellow dashes
+  remains visible at browser-tab sizes. The `<link rel="icon">` carries a fixed
+  `?v=feedmark-v18` cache-buster; `logo.webp` stays untouched and is still the
+  header wordmark.
+  - `brand-mark.png` SHA-256: `88300a63ad5e98405b50277681ed4e31a5518c593121ff0697648686cb807206`
+  - `favicon.png` SHA-256: `a9a1de1f651480b9e85f6912edcf34b9126c0ecb5771f818f8ea5b77d1e96577`
+- `feedback-4.png` (160 × 160, RGBA, transparent) is the fourth rule numeral,
+  composed locally for this implementation to continue the hand-drawn 1/2/3
+  set: an ink brush “4” in Ma Shan Zheng (the bundled OFL font above) with a
+  yellow offset, a pale-blue circular wash and small blue/yellow dashes. The
+  composition was rendered through CSSOM in the local Chromium used for QA and
+  captured as a transparent PNG; it contains no third-party icon, no generated
+  AI image and no new runtime dependency. It is decorative (`alt=""`,
+  `aria-hidden="true"`); the rule text remains real DOM copy.
+  - `feedback-4.png` SHA-256: `7fbfa9ef293328d7d8b3e6112f315615a1ed88f26c8b076cd25c4fdfc2906205`
+
 
 ## AI-generated feedback icons (v1.7)
 
