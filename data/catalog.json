@@ -21,13 +21,13 @@
     }
   },
   "entries": [
-    { "id": "demo-a", "versionId": "v1", "name": "Demo Sample A", "kind": "self-drawn-demo", "provider": null, "harness": null, "harnessVersion": null, "generatedAt": null, "durationMs": null, "svgFile": "data/svg/demo-a.svg" },
-    { "id": "demo-b", "versionId": "v1", "name": "Demo Sample B", "kind": "self-drawn-demo", "provider": null, "harness": null, "harnessVersion": null, "generatedAt": null, "durationMs": null, "svgFile": "data/svg/demo-b.svg" },
-    { "id": "demo-c", "versionId": "v1", "name": "Demo Sample C", "kind": "self-drawn-demo", "provider": null, "harness": null, "harnessVersion": null, "generatedAt": null, "durationMs": null, "svgFile": "data/svg/demo-c.svg" },
-    { "id": "demo-d", "versionId": "v1", "name": "Demo Sample D", "kind": "self-drawn-demo", "provider": null, "harness": null, "harnessVersion": null, "generatedAt": null, "durationMs": null, "svgFile": "data/svg/demo-d.svg" },
-    { "id": "demo-e", "versionId": "v1", "name": "Demo Sample E", "kind": "self-drawn-demo", "provider": null, "harness": null, "harnessVersion": null, "generatedAt": null, "durationMs": null, "svgFile": "data/svg/demo-e.svg" },
-    { "id": "demo-f", "versionId": "v1", "name": "Demo Sample F", "kind": "self-drawn-demo", "provider": null, "harness": null, "harnessVersion": null, "generatedAt": null, "durationMs": null, "svgFile": "data/svg/demo-f.svg" },
-    { "id": "demo-g", "versionId": "v1", "name": "Demo Sample G", "kind": "self-drawn-demo", "provider": null, "harness": null, "harnessVersion": null, "generatedAt": null, "durationMs": null, "svgFile": "data/svg/demo-g.svg" },
-    { "id": "demo-h", "versionId": "v1", "name": "Demo Sample H", "kind": "self-drawn-demo", "provider": null, "harness": null, "harnessVersion": null, "generatedAt": null, "durationMs": null, "svgFile": "data/svg/demo-h.svg" }
+    { "id": "demo-a", "versionId": "v1", "name": "GPT-4.1", "kind": "self-drawn-demo", "provider": null, "harness": null, "harnessVersion": null, "generatedAt": null, "durationMs": null, "svgFile": "data/svg/demo-a.svg" },
+    { "id": "demo-b", "versionId": "v1", "name": "Claude 3.7 Sonnet", "kind": "self-drawn-demo", "provider": null, "harness": null, "harnessVersion": null, "generatedAt": null, "durationMs": null, "svgFile": "data/svg/demo-b.svg" },
+    { "id": "demo-c", "versionId": "v1", "name": "Gemini 2.5 Pro", "kind": "self-drawn-demo", "provider": null, "harness": null, "harnessVersion": null, "generatedAt": null, "durationMs": null, "svgFile": "data/svg/demo-c.svg" },
+    { "id": "demo-d", "versionId": "v1", "name": "DeepSeek V3", "kind": "self-drawn-demo", "provider": null, "harness": null, "harnessVersion": null, "generatedAt": null, "durationMs": null, "svgFile": "data/svg/demo-d.svg" },
+    { "id": "demo-e", "versionId": "v1", "name": "Qwen3", "kind": "self-drawn-demo", "provider": null, "harness": null, "harnessVersion": null, "generatedAt": null, "durationMs": null, "svgFile": "data/svg/demo-e.svg" },
+    { "id": "demo-f", "versionId": "v1", "name": "Kimi K2", "kind": "self-drawn-demo", "provider": null, "harness": null, "harnessVersion": null, "generatedAt": null, "durationMs": null, "svgFile": "data/svg/demo-f.svg" },
+    { "id": "demo-g", "versionId": "v1", "name": "GLM-4.5", "kind": "self-drawn-demo", "provider": null, "harness": null, "harnessVersion": null, "generatedAt": null, "durationMs": null, "svgFile": "data/svg/demo-g.svg" },
+    { "id": "demo-h", "versionId": "v1", "name": "Grok 3", "kind": "self-drawn-demo", "provider": null, "harness": null, "harnessVersion": null, "generatedAt": null, "durationMs": null, "svgFile": "data/svg/demo-h.svg" }
   ]
 }

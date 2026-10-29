@@ -21,6 +21,21 @@ const MODE_KINDS = Object.freeze({
   live: new Set(["model-generated"])
 });
 
+/* User-approved internal display names for the eight built-in self-drawn
+   demos. They are placeholders shown in the internal preview only: the pairing
+   is one-to-one by stable id, and provider, harness, generation time and
+   duration stay null. Live mode keeps accepting configurable real names. */
+const DEMO_PLACEHOLDER_NAMES = Object.freeze({
+  "demo-a": "GPT-4.1",
+  "demo-b": "Claude 3.7 Sonnet",
+  "demo-c": "Gemini 2.5 Pro",
+  "demo-d": "DeepSeek V3",
+  "demo-e": "Qwen3",
+  "demo-f": "Kimi K2",
+  "demo-g": "GLM-4.5",
+  "demo-h": "Grok 3"
+});
+
 const FORBIDDEN_SVG_ELEMENTS = new Set([
   "script",
   "foreignobject",
@@ -75,6 +90,11 @@ export class CatalogError extends Error {
 
 function isPlainObject(value) {
   return Boolean(value) && typeof value === "object" && !Array.isArray(value);
+}
+
+function isAllowedDemoName(id, name) {
+  if (/^Demo Sample [A-Z]$/.test(name)) return true;
+  return Object.hasOwn(DEMO_PLACEHOLDER_NAMES, id) && DEMO_PLACEHOLDER_NAMES[id] === name;
 }
 
 function requireString(value, label) {
@@ -661,8 +681,10 @@ export function validateCatalogShape(data) {
     if (entryIds.has(id)) throw new CatalogError(`duplicate entry id: ${id}`);
     entryIds.add(id);
     const name = requireString(entry.name, `entries[${index}].name`);
-    if (data.mode === "demo" && !/^Demo Sample [A-Z]$/.test(name)) {
-      throw new CatalogError(`entries[${index}].name must be a clear demo label`);
+    if (data.mode === "demo" && !isAllowedDemoName(id, name)) {
+      throw new CatalogError(
+        `entries[${index}].name must be a clear demo label or its approved demo placeholder`
+      );
     }
     const versionNames = namesByVersion.get(entry.versionId) ?? new Set();
     if (versionNames.has(name)) {
