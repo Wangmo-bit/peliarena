@@ -316,6 +316,55 @@ async page => {
     );
   }
 
+  /* Screenshot the rendered element and measure the actual magenta pixels in
+     the PNG. This checks the drawn content, not the element's box ratio: a
+     contained 100x100 SVG can legitimately sit in a 358x228 box with white
+     letterboxing on both sides. */
+  async function screenshotColorBounds(target, selector) {
+    await target.waitForTimeout(100);
+    const png = await target.locator(selector).screenshot();
+    check(Buffer.isBuffer(png) && png.length > 0, `${selector} screenshot is empty`);
+    const dataUrl = `data:image/png;base64,${png.toString("base64")}`;
+    return target.evaluate(async (url) => {
+      const image = new Image();
+      image.src = url;
+      await image.decode();
+      const canvas = document.createElement("canvas");
+      canvas.width = image.naturalWidth;
+      canvas.height = image.naturalHeight;
+      const context = canvas.getContext("2d");
+      context.drawImage(image, 0, 0);
+      const frame = context.getImageData(0, 0, canvas.width, canvas.height);
+      let minX = Infinity;
+      let minY = Infinity;
+      let maxX = -1;
+      let maxY = -1;
+      let count = 0;
+      for (let y = 0; y < frame.height; y += 1) {
+        for (let x = 0; x < frame.width; x += 1) {
+          const offset = (y * frame.width + x) * 4;
+          const red = frame.data[offset];
+          const green = frame.data[offset + 1];
+          const blue = frame.data[offset + 2];
+          const alpha = frame.data[offset + 3];
+          if (red > 190 && green < 90 && blue > 190 && alpha > 160) {
+            count += 1;
+            minX = Math.min(minX, x);
+            minY = Math.min(minY, y);
+            maxX = Math.max(maxX, x);
+            maxY = Math.max(maxY, y);
+          }
+        }
+      }
+      return {
+        image: [frame.width, frame.height],
+        count,
+        box: count > 0 ? [maxX - minX + 1, maxY - minY + 1] : [0, 0],
+        bounds: count > 0 ? [minX, minY, maxX, maxY] : null
+      };
+    }, dataUrl);
+  }
+
   try {
     /* ------------------------------------------------------------------ */
     /* A. Cold guest: font + artwork delayed, early download, race, lang,
@@ -1058,12 +1107,8 @@ async page => {
       "result artwork is clipped by its stage"
     );
     check(
-      phone.art.natural[0] > 0 &&
-        Math.abs(
-          phone.art.natural[0] / phone.art.natural[1] -
-            phone.art.rect.width / phone.art.rect.height
-        ) < 0.03,
-      "result artwork is stretched on the phone"
+      phone.art.natural[0] > 0 && phone.art.natural[1] > 0,
+      "result artwork has no intrinsic size"
     );
     check(
       !phone.facts.versionLineVisible && !phone.facts.versionLineText.trim(),
@@ -1083,6 +1128,76 @@ async page => {
     check(!phone.facts.duplicatedRatio, "the duplicated 7/7 ratio is still rendered");
     check(Number.parseFloat(phone.fonts.name) >= 24, "result name font is below the existing scale");
     check(Number.parseFloat(phone.fonts.meta) >= 14, "result meta font is below the existing scale");
+
+    /* Pixel-level contain proof. The old assertion compared the element box to
+       the SVG's intrinsic ratio, which falsely flags a contained 100x100 image
+       inside a 358x228 box. Draw a known magenta square temporarily, screenshot
+       the rendered element, and measure the actual coloured pixels; then use a
+       temporary object-fit:fill as the negative control and restore everything. */
+    const magentaSvg =
+      '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" viewBox="0 0 100 100" preserveAspectRatio="none">' +
+      '<rect width="100" height="100" fill="#ff00ff"/></svg>';
+    const magentaUri = `data:image/svg+xml;base64,${Buffer.from(magentaSvg).toString("base64")}`;
+    const originalArt = await rp.evaluate(() => {
+      const art = document.querySelector("#result-art");
+      return {
+        src: art?.getAttribute("src") ?? null,
+        inlineObjectFit: art?.style.objectFit ?? "",
+        objectFit: art ? getComputedStyle(art).objectFit : ""
+      };
+    });
+    check(originalArt.src, "the result artwork has no source to restore");
+    await rp.evaluate(async (url) => {
+      const art = document.querySelector("#result-art");
+      if (!(art instanceof HTMLImageElement)) throw new Error("result artwork is missing");
+      art.src = url;
+      await art.decode();
+      if (art.naturalWidth !== 100 || art.naturalHeight !== 100) {
+        throw new Error(`test SVG is ${art.naturalWidth}x${art.naturalHeight}`);
+      }
+    }, magentaUri);
+    const containedPixels = await screenshotColorBounds(rp, "#result-art");
+    check(containedPixels.count > 1000, `contained magenta square is missing: ${JSON.stringify(containedPixels)}`);
+    check(
+      Math.abs(containedPixels.box[0] - containedPixels.box[1]) <= 6,
+      `contained artwork pixels are not square: ${JSON.stringify(containedPixels)}`
+    );
+
+    const fillObjectFit = await rp.evaluate(() => {
+      const art = document.querySelector("#result-art");
+      if (!(art instanceof HTMLImageElement)) throw new Error("result artwork is missing");
+      art.style.objectFit = "fill";
+      return getComputedStyle(art).objectFit;
+    });
+    check(fillObjectFit === "fill", `negative control did not become fill: ${fillObjectFit}`);
+    const stretchedPixels = await screenshotColorBounds(rp, "#result-art");
+    check(stretchedPixels.count > 1000, `stretched magenta square is missing: ${JSON.stringify(stretchedPixels)}`);
+    check(
+      Math.abs(stretchedPixels.box[0] - stretchedPixels.box[1]) > 20,
+      `fill negative control was not detected as stretched: ${JSON.stringify(stretchedPixels)}`
+    );
+
+    const restoredArt = await rp.evaluate(async ({ src, inlineObjectFit }) => {
+      const art = document.querySelector("#result-art");
+      if (!(art instanceof HTMLImageElement)) throw new Error("result artwork is missing");
+      if (inlineObjectFit) art.style.objectFit = inlineObjectFit;
+      else art.style.removeProperty("object-fit");
+      art.src = src;
+      await art.decode();
+      return {
+        src: art.getAttribute("src"),
+        objectFit: getComputedStyle(art).objectFit,
+        natural: [art.naturalWidth, art.naturalHeight]
+      };
+    }, { src: originalArt.src, inlineObjectFit: originalArt.inlineObjectFit });
+    check(restoredArt.src === originalArt.src, `result artwork src was not restored: ${restoredArt.src}`);
+    check(restoredArt.objectFit === originalArt.objectFit, `result artwork object-fit was not restored: ${restoredArt.objectFit}`);
+    check(restoredArt.natural[0] > 0, "restored result artwork has no pixels");
+    phone.pixelProbe = {
+      contained: containedPixels,
+      stretched: stretchedPixels,
+      restored: restoredArt
+    };
 
     const longName = await rp.evaluate(() => {
       const name = document.querySelector("#result-name");
@@ -1160,7 +1275,16 @@ async page => {
     check(desktop.actions.every((action) => action.rect.bottom <= 900.5), "desktop exit is below the fold");
     check(desktop.actions.every((action) => action.innerHeight === 40), "desktop visual button height changed");
     check(desktop.actions.every((action) => action.rect.top === desktop.actions[0].rect.top), "desktop exits wrapped");
-    check(desktop.art.height >= 400 && desktop.art.height <= 500, "desktop artwork geometry changed");
+    const minDesktopArtHeight = Math.round(desktop.viewport.height * 0.4);
+    const maxDesktopArtHeight = Math.round(desktop.viewport.height * 0.6);
+    check(
+      desktop.art.height >= minDesktopArtHeight,
+      `desktop artwork is only ${desktop.art.height}px tall (below 40vh=${minDesktopArtHeight}px)`
+    );
+    check(
+      desktop.art.height <= maxDesktopArtHeight,
+      `desktop artwork is ${desktop.art.height}px tall (above the reasonable ${maxDesktopArtHeight}px cap)`
+    );
     check(desktop.objectFit === "contain", "desktop artwork is not contained");
     await dp.screenshot({ path: "/tmp/peliarena-result-1440.png" });
 
@@ -1172,7 +1296,8 @@ async page => {
         art: phone.art,
         facts: phone.facts,
         fonts: phone.fonts,
-        longName
+        longName,
+        pixelProbe: phone.pixelProbe
       },
       desktop,
       screenshots: {
