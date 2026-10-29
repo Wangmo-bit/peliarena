@@ -232,6 +232,14 @@ test("v1.7 feedback keeps current-only prompt UI, generated icons and a readable
     /\.leaderboard__table td:nth-child\(6\)\s*\{[\s\S]*?grid-column:\s*3;\s*\n\s*grid-row:\s*2;/
   );
   assert.match(feedbackCss, /grid-template-columns:\s*2\.5rem 5\.25rem minmax\(0, 1fr\) 2\.75rem/);
+  assert.match(
+    feedbackCss,
+    /\.leaderboard__mobile-stats\s*\{[\s\S]*?font-size:\s*var\(--text-md\)/
+  );
+  assert.match(
+    feedbackCss,
+    /\.leaderboard__mobile-stats \.leaderboard__wins,[\s\S]*?\.leaderboard__losses\s*\{[\s\S]*?font-size:\s*var\(--text-md\)/
+  );
 
   assert.match(tokens, /--size-feedback-vote:\s*2\.5rem/);
   assert.match(

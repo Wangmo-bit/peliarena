@@ -3040,18 +3040,20 @@ html[lang="en"] .dialog__title--art .art-title__text {
     gap: var(--space-2xs) var(--space-sm);
     margin-top: var(--space-2xs);
     color: var(--color-ink-soft);
-    font-size: var(--text-sm);
+    font-size: var(--text-md);
+    line-height: var(--leading-snug);
   }
 
   .leaderboard__mobile-stats .leaderboard__wins,
   .leaderboard__mobile-stats .leaderboard__losses {
     font-family: var(--font-body);
-    font-size: var(--text-sm);
+    font-size: var(--text-md);
     font-weight: var(--weight-semibold);
+    font-variant-numeric: tabular-nums;
   }
 
   .movement {
-    font-size: var(--text-sm);
+    font-size: var(--text-md);
   }
 
   .leaderboard__actions {
