@@ -520,7 +520,7 @@ export async function drawShareCanvas(canvas, snapshot, token, { t, lang = "zh" 
       size: 50
     },
     {
-      x: 730,
+      x: 720,
       label: translate("share.statsAt", {}, lang),
       lines: [
         { value: stats.day, size: 28, weight: 600 },
@@ -531,28 +531,33 @@ export async function drawShareCanvas(canvas, snapshot, token, { t, lang = "zh" 
   ];
   ctx.textAlign = "center";
   for (const column of columns) {
+    /* The card is 900px wide but often viewed at ~354px, so 20px labels were
+       only ~7.9 CSS px on screen. Keep the base at 30px and fit within the
+       240px column so Chinese/English labels stay readable without crossing
+       the column edge. */
+    const labelSize = fitFont(ctx, column.label, 30, 240, body, 500);
     ctx.fillStyle = inkSoft;
-    ctx.font = `500 20px ${body}`;
+    ctx.font = `500 ${labelSize}px ${body}`;
     ctx.fillText(column.label, column.x, statsY);
     ctx.fillStyle = column.color;
     if (column.lines) {
       column.lines.forEach((line, index) => {
         const valueSize = fitFont(ctx, line.value, line.size, 240, body, line.weight);
         ctx.font = `${line.weight} ${valueSize}px ${body}`;
-        ctx.fillText(line.value, column.x, statsY + (index === 0 ? 44 : 88));
+        ctx.fillText(line.value, column.x, statsY + (index === 0 ? 48 : 96));
       });
     } else {
       const valueSize = fitFont(ctx, column.value, column.size, 240, body, 700);
       ctx.font = `700 ${valueSize}px ${body}`;
-      ctx.fillText(column.value, column.x, statsY + 56);
+      ctx.fillText(column.value, column.x, statsY + 62);
     }
   }
   ctx.strokeStyle = line;
   ctx.lineWidth = 1.5;
   for (const x of [300, 600]) {
     ctx.beginPath();
-    ctx.moveTo(x, statsY - 18);
-    ctx.lineTo(x, statsY + 94);
+    ctx.moveTo(x, statsY - 21);
+    ctx.lineTo(x, statsY + 101);
     ctx.stroke();
   }
   ctx.textAlign = "left";

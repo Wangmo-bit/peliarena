@@ -193,16 +193,21 @@ async page => {
       };
       const fillText = CanvasRenderingContext2D.prototype.fillText;
       CanvasRenderingContext2D.prototype.fillText = function (text, x, y, ...rest) {
+        const value = String(text);
         const handFamily = (this.font.match(/"([^"]+)"/) ?? [])[1] ?? null;
         const handLike = handFamily === "Ma Shan Zheng" || handFamily === "Peliarena Hand Retry";
+        const metrics = this.measureText(value);
         const draw = {
-          text: String(text),
+          text: value,
           font: this.font,
           ready: document.fonts
             ? handLike
-              ? document.fonts.check(`400 84px "${handFamily}"`, String(text))
-              : document.fonts.check(this.font, String(text))
+              ? document.fonts.check(`400 84px "${handFamily}"`, value)
+              : document.fonts.check(this.font, value)
             : true,
+          width: metrics.width,
+          ascent: metrics.actualBoundingBoxAscent,
+          descent: metrics.actualBoundingBoxDescent,
           x,
           y,
           align: this.textAlign
@@ -336,6 +341,7 @@ async page => {
         token: image.dataset.token ?? null,
         lang: image.dataset.lang ?? null,
         natural: [image.naturalWidth, image.naturalHeight],
+        previewWidth: image.getBoundingClientRect().width,
         hash: [...new Uint8Array(digest)]
           .map((value) => value.toString(16).padStart(2, "0"))
           .join(""),
@@ -359,6 +365,9 @@ async page => {
           text: draw.text,
           font: draw.font,
           ready: draw.ready,
+          width: draw.width,
+          ascent: draw.ascent,
+          descent: draw.descent,
           x: draw.x,
           y: draw.y,
           align: draw.align
@@ -438,6 +447,63 @@ async page => {
     check(texts.includes(labels.stats), `${label} lost the stats-time label`);
     check(texts.includes(String(expected.roundWins)), `${label} lost the wins value`);
     check(texts.includes(String(expected.siteRank)), `${label} lost the rank value`);
+
+    /* The 900px card is commonly previewed at ~354px. The old 20px labels
+       became ~7.9 CSS px and were unreadable; keep every label at least 25px
+       and inside its 240px column, and prove the label row does not overlap
+       the values by their real canvas metrics. */
+    const labelDraws = [labels.wins, labels.rank, labels.stats].map((text) =>
+      details.find((draw) => draw.text === text)
+    );
+    const labelSizes = [];
+    for (const [index, draw] of labelDraws.entries()) {
+      const column = index + 1;
+      const size = Number.parseFloat((draw?.font.match(/(\d+(?:\.\d+)?)px/) ?? [])[1] ?? "0");
+      labelSizes.push(size);
+      check(draw, `${label} lost stats column ${column} label`);
+      check(size >= 25, `${label} stats column ${column} label is only ${size}px in the 900px card`);
+      check(draw.width <= 240.5, `${label} stats column ${column} label is ${draw.width}px wide`);
+      check(!hand(draw), `${label} stats column ${column} label is not a readable body face`);
+      check(draw.align === "center", `${label} stats column ${column} label is not centred`);
+      check(
+        draw.x - draw.width / 2 >= [44, 300, 600][index] - 0.5 &&
+          draw.x + draw.width / 2 <= [300, 600, 856][index] + 0.5,
+        `${label} stats column ${column} label crosses its column boundary`
+      );
+    }
+    check(card.previewWidth > 0, `${label} share preview has no rendered width`);
+    const minCssSize = (Math.min(...labelSizes) * card.previewWidth) / 900;
+    check(
+      minCssSize >= 9,
+      `${label} stats labels are only ${minCssSize.toFixed(2)} CSS px at a ${card.previewWidth.toFixed(1)}px preview`
+    );
+    card.labelSizes = labelSizes;
+    card.minCssSize = minCssSize;
+    const labelBottom = Math.max(...labelDraws.map((draw) => draw.y + draw.descent));
+    const statsValueDraws = [
+      String(expected.roundWins),
+      String(expected.siteRank),
+      card.expectedStats.day,
+      card.expectedStats.time
+    ].map((value) => details.find((draw) => draw.text === value));
+    for (const draw of statsValueDraws) {
+      check(draw, `${label} lost a stats value`);
+      check(
+        draw.width <= 240.5 && draw.x + draw.width / 2 <= 856,
+        `${label} stats value ${draw.text} is clipped by its column`
+      );
+    }
+    const valueTop = Math.min(
+      ...statsValueDraws.slice(0, 3).map((draw) => draw.y - draw.ascent)
+    );
+    check(
+      labelBottom <= valueTop - 2,
+      `${label} stats labels overlap their values (${labelBottom.toFixed(1)} vs ${valueTop.toFixed(1)})`
+    );
+    check(
+      timeDraws[0].width <= 240.5 && timeDraws[0].x + timeDraws[0].width / 2 <= 856,
+      `${label} stats time is clipped by its column`
+    );
 
     const nameDraw = details.find((draw) => draw.text === expected.championName);
     check(nameDraw, `${label} did not draw the champion name ${expected.championName}`);
@@ -762,6 +828,35 @@ async page => {
     check(qrEnglish.ok, "locale change changed the QR payload");
     check(guestSharePosts === 0, "locale change created a new share");
 
+    // The lead's real 1340x672 desktop screenshot shows a ~354px card preview.
+    // Assert the enlarged labels also stay readable at that CSS width, not just
+    // in the 900px source image.
+    await g.setViewportSize({ width: 1340, height: 672 });
+    await sleep(400);
+    const compactPreview = await g.evaluate(() => {
+      const image = document.querySelector("#share-preview");
+      return {
+        viewport: [innerWidth, innerHeight],
+        width: image?.getBoundingClientRect().width ?? 0,
+        height: image?.getBoundingClientRect().height ?? 0
+      };
+    });
+    const compactMinCss = (Math.min(...english.labelSizes) * compactPreview.width) / 900;
+    check(
+      compactPreview.width > 0 && compactMinCss >= 9,
+      `English stats labels are only ${compactMinCss.toFixed(2)} CSS px at the 1340x672 preview (${compactPreview.width}px)`
+    );
+    /* The merged UI/layout branch renders the same 900px card in a verified
+       ~354px preview at 1340x672. Keep a deterministic readability floor for
+       that real carrier too; 20px labels only reached 7.87 CSS px there. */
+    const referencePreviewWidth = 354;
+    const referenceMinCss = (Math.min(...english.labelSizes) * referencePreviewWidth) / 900;
+    check(
+      referenceMinCss >= 10,
+      `English stats labels are only ${referenceMinCss.toFixed(2)} CSS px at the verified ${referencePreviewWidth}px preview`
+    );
+    await g.screenshot({ path: "/tmp/peliarena-share-1340.png" });
+
     // Download must be the completed cached PNG, decoded from a real PNG and
     // matching the long-pressable preview byte-for-byte.
     const downloadPromise = g.waitForEvent("download", { timeout: 15000 });
@@ -965,6 +1060,9 @@ async page => {
         bytes: ready.bytes,
         meta: ready.meta,
         stats: ready.expectedStats,
+        previewWidth: ready.previewWidth,
+        labelSizes: ready.labelSizes,
+        minCssSize: ready.minCssSize,
         allFontsReady: ready.allFontsReady,
         handDraws: ready.handDraws,
         blobs: ready.blobs
@@ -981,7 +1079,16 @@ async page => {
         token: english.token,
         hashChanged: english.hash !== ready.hash,
         meta: english.meta,
+        previewWidth: english.previewWidth,
+        labelSizes: english.labelSizes,
+        minCssSize: english.minCssSize,
         allFontsReady: english.allFontsReady
+      },
+      compactPreview: {
+        ...compactPreview,
+        minCssSize: compactMinCss,
+        referenceWidth: referencePreviewWidth,
+        referenceMinCss
       },
       download: {
         filename: download.suggestedFilename(),
