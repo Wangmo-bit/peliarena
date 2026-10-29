@@ -67,9 +67,11 @@ runtime does not depend on Python or Pillow.
 | `feedback-hand.webp` | 689, 425, 1115, 781 | `f4a164bd203ad4738c6ced965239644461a7e4fe7780cdb082b3d510cd0272cf` |
 | `feedback-trophy.webp` | 689, 820, 1115, 1145 | `e87e7a485171185d4efba77ab350d77e0ebf0846a4cd57d9631628ca266d530d` |
 
-These images are decorative only. The `1/2/3`, document/prompt, hand and trophy
-semantics stay in real text, buttons, headings and accessible labels; the images
-carry empty `alt`/`aria-hidden` and are never used as clickable UI or data.
+These images are decorative only. List order is conveyed by the native ordered
+list (`ol`/`li`) structure; the `1/2/3` images are ornamental. The rule sentences,
+buttons, headings and accessible labels remain real DOM text. Every one of the
+six images carries empty `alt`/`aria-hidden` and is never used as clickable UI or
+data.
 
 ## Font
 
