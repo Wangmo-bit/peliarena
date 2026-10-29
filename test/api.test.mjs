@@ -25,6 +25,19 @@ const DEMO_PLACEHOLDER_NAMES = Object.freeze({
   "demo-h": "Grok 3"
 });
 const PLACEHOLDER_NAME_SET = new Set(Object.values(DEMO_PLACEHOLDER_NAMES));
+const STABLE_DEMO_IDS = Object.freeze(Object.keys(DEMO_PLACEHOLDER_NAMES));
+
+/* The blind PK surface must not leak the fixed display names or the stable
+   entry ids. Checking the literal strings keeps this stricter than the old
+   "Demo Sample" check, which would pass vacuously after the rename. */
+function assertNoDemoIdentity(text, label) {
+  for (const id of STABLE_DEMO_IDS) {
+    assert.ok(!text.includes(id), `${label} must not expose stable entry id ${id}`);
+  }
+  for (const name of PLACEHOLDER_NAME_SET) {
+    assert.ok(!text.includes(name), `${label} must not expose placeholder name ${name}`);
+  }
+}
 
 function listen(server) {
   return new Promise((resolve, reject) => {
@@ -124,29 +137,49 @@ test("real HTTP/SQLite round: cookie ownership, votes, recovery and restart", as
   assert.doesNotMatch(anonymousPairText, /demo-[a-h]/i);
   assert.doesNotMatch(anonymousPairText, /Demo Sample/i);
   assert.doesNotMatch(anonymousPairText, /champion|score|wins|losses/i);
+  assertNoDemoIdentity(anonymousPairText, "anonymous pair");
+  assertNoDemoIdentity(session.pair.matchId, "anonymous match id");
   for (const side of [session.pair.left, session.pair.right]) {
     assert.deepEqual(
       Object.keys(side).sort(),
       ["artUrl", "side", "token"],
       "an anonymous pair side must expose only its opaque token and artwork URL"
     );
+    assert.match(side.artUrl, /^\/api\/art\/[A-Za-z0-9_-]+$/);
+    assertNoDemoIdentity(side.artUrl, `anonymous artwork path side ${side.side}`);
   }
-  assert.match(session.pair.left.artUrl, /^\/api\/art\/[A-Za-z0-9_-]+$/);
 
   const meta = await first.request("/api/meta");
   assert.equal(meta.response.status, 200);
   assert.equal(meta.data.mode, "demo");
   const metaText = JSON.stringify(meta.data);
   assert.doesNotMatch(metaText, /demo-[a-h]/i);
-  for (const name of PLACEHOLDER_NAME_SET) {
-    assert.ok(!metaText.includes(name), `meta must not expose the placeholder ${name}`);
-  }
+  assert.doesNotMatch(metaText, /Demo Sample/i);
+  assertNoDemoIdentity(metaText, "meta");
 
-  const art = await first.request(session.pair.left.artUrl);
-  assert.equal(art.response.status, 200);
-  assert.match(art.response.headers.get("content-type"), /^image\/svg\+xml/);
-  assert.match(art.response.headers.get("content-security-policy"), /style-src 'unsafe-inline'/);
-  assert.match(art.text, /<svg\b/);
+  await Promise.all(
+    [session.pair.left, session.pair.right].map(async (side) => {
+      const response = await first.request(side.artUrl);
+      assert.equal(response.response.status, 200, `anonymous art side ${side.side}`);
+      assert.match(response.response.headers.get("content-type"), /^image\/svg\+xml/);
+      assert.match(
+        response.response.headers.get("content-security-policy"),
+        /style-src 'unsafe-inline'/
+      );
+      assert.match(response.text, /<svg\b/);
+      assertNoDemoIdentity(response.text, `anonymous artwork side ${side.side}`);
+      const ariaLabels = [...response.text.matchAll(/\baria-label\s*=\s*"([^"]*)"/gi)].map(
+        (match) => match[1]
+      );
+      assert.ok(
+        ariaLabels.length > 0,
+        `anonymous artwork side ${side.side} must keep its accessible label`
+      );
+      for (const label of ariaLabels) {
+        assertNoDemoIdentity(label, `artwork aria-label side ${side.side}`);
+      }
+    })
+  );
 
   const current = await first.request("/api/session/current");
   assert.equal(current.data.session.id, session.id);
@@ -244,6 +277,13 @@ test("real HTTP/SQLite round: cookie ownership, votes, recovery and restart", as
 
     if (match < 7) {
       assert.ok(voted.data.session.pair);
+      assertNoDemoIdentity(
+        JSON.stringify(voted.data.session.pair),
+        `pair after match ${match}`
+      );
+      for (const side of [voted.data.session.pair.left, voted.data.session.pair.right]) {
+        assertNoDemoIdentity(side.artUrl, `pair after match ${match} artwork path`);
+      }
       assert.notEqual(voted.data.session.pair.matchId, pair.matchId);
       assert.equal(
         winnerSide === 0
