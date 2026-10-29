@@ -36,7 +36,8 @@ text remain real DOM/canvas content.
 | `prompt-title.webp` | `desktop/11-统一提示词.png` | 310, 170, 1215, 335 | prompt dialog H2 |
 
 The visible H1/H2 always keeps an accessible text alternative (the real title
-copy); English uses the bundled hand font, not an extra generated image.
+copy); as of v1.8, English uses readable body text rather than the bundled hand
+font or an extra generated image.
 
 ### v1.8 complete pelican mark, favicon and rule-4 numeral
 
