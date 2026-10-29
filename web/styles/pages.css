@@ -3368,7 +3368,7 @@ html[lang="en"] .site-footer__motto {
    the >=64rem layout at this width, so the full home and PK fit one screen
    without shrinking type, touch targets or artwork. Phones (<900px) keep the
    single-column scrolling layout untouched. */
-@media (min-width: 56.25rem) {
+@media (min-width: 56.25rem) and (max-width: 63.99rem) {
   .main {
     padding-block: var(--space-xs) var(--space-sm);
   }
