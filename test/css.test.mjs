@@ -95,6 +95,11 @@ test("the audit rejects each forbidden raw value and structural escape", () => {
   }
 });
 
+test("v1.7 keeps the confirmed 1.5s defeat-plus-entry motion budget", () => {
+  assert.match(TOKENS_CSS, /--motion-duration-defeat:\s*1100ms/);
+  assert.match(TOKENS_CSS, /--motion-duration-entry:\s*400ms/);
+});
+
 test("valid token consumption is accepted rather than rejected wholesale", () => {
   const css = `.valid {
     color: var(--color-ink);
@@ -248,4 +253,8 @@ test("v1.7 feedback keeps current-only prompt UI, generated icons and a readable
   );
   assert.doesNotMatch(components, /--size-icon-lg\) - var\(--size-icon-sm\) - var\(--space-xs\)/);
   assert.match(components, /\.music-toggle\s*\{[\s\S]*?min-height:\s*var\(--size-touch\)/);
+  assert.doesNotMatch(
+    feedbackCss,
+    /\.app\[data-view="battle"\] \.music-toggle \.icon\s*\{[\s\S]*?display:\s*none/
+  );
 });
