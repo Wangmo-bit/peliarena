@@ -47,6 +47,7 @@ const DESKTOP = [
 ];
 const MOBILE = [
   [360, 780],
+  [390, 600],
   [390, 844],
   [430, 932]
 ];
@@ -400,6 +401,8 @@ async function measureLayout(page) {
         actions: rect(".share__actions"),
         shareHome: rect(".share-home"),
         meta: rect(".share__meta"),
+        metaStyle: style(".share__meta", ["font-size", "color", "line-height"]),
+        metaBackground: getComputedStyle(document.body).backgroundColor,
         backVisible:
           visible(".share__actions a") || visible(".share-home") || visible(".site-footer__back")
       },
@@ -419,6 +422,42 @@ function checkNoHorizontalOverflow(measure, where) {
   check(
     !measure.horizontalOverflow,
     `${where}: horizontal overflow ${measure.doc.scrollWidth} > ${measure.doc.clientWidth}`
+  );
+}
+
+function parseCssColor(value) {
+  const match = String(value).match(/rgba?\(\s*(\d+)[,\s]+(\d+)[,\s]+(\d+)/i);
+  if (!match) throw new Error(`cannot parse CSS colour: ${value}`);
+  return match.slice(1).map(Number);
+}
+
+function relativeLuminance([red, green, blue]) {
+  const channel = (value) => {
+    const ratio = value / 255;
+    return ratio <= 0.03928 ? ratio / 12.92 : ((ratio + 0.055) / 1.055) ** 2.4;
+  };
+  return 0.2126 * channel(red) + 0.7152 * channel(green) + 0.0722 * channel(blue);
+}
+
+function contrastRatio(foreground, background) {
+  const first = relativeLuminance(parseCssColor(foreground));
+  const second = relativeLuminance(parseCssColor(background));
+  const lighter = Math.max(first, second);
+  const darker = Math.min(first, second);
+  return (lighter + 0.05) / (darker + 0.05);
+}
+
+function assertShareMetaReadable(measure, where) {
+  const style = measure.share.metaStyle;
+  check(style, `${where}: share statistics line missing`);
+  check(
+    parseFloat(style["font-size"]) >= 16,
+    `${where}: share statistics line font-size ${style["font-size"]} is below 16px`
+  );
+  const ratio = contrastRatio(style.color, measure.share.metaBackground);
+  check(
+    ratio >= 4.5,
+    `${where}: share statistics line contrast ${ratio.toFixed(2)}:1 is below 4.5:1`
   );
 }
 
@@ -983,6 +1022,7 @@ async function main() {
             `${key} ${lang} share: QR canvas is blank`
           );
           check(result.share.share.backVisible, `${key} ${lang} share: return action not visible`);
+          assertShareMetaReadable(result.share, `${key} ${lang} share`);
           const backBottom = result.share.share.actions?.bottom ?? result.share.share.shareHome?.bottom;
           check(
             typeof backBottom === "number" && backBottom <= viewport[1] + VIEWPORT_TOLERANCE,
@@ -1134,6 +1174,7 @@ async function main() {
           await setLanguage(page, lang);
           result.share = await measureLayout(page);
           checkNoHorizontalOverflow(result.share, `${key} ${lang} share`);
+          assertShareMetaReadable(result.share, `${key} ${lang} share`);
           check(
             result.share.share.preview[0]?.complete &&
               result.share.share.preview[0]?.objectFit === "contain",
@@ -1143,6 +1184,15 @@ async function main() {
             result.share.share.preview[0]?.natural[0] === 900 &&
               result.share.share.preview[0]?.natural[1] === 1260,
             `${key} ${lang} share: PNG preview is not 900×1260`
+          );
+          const availableWidth = viewport[0] - 32;
+          check(
+            result.share.share.card.width >= availableWidth - 2,
+            `${key} ${lang} share: card is narrower than the phone content width (${result.share.share.card.width} < ${availableWidth - 2})`
+          );
+          check(
+            Math.abs(result.share.share.card.width - result.share.share.frame.width) < 2,
+            `${key} ${lang} share: preview frame is not full-card width`
           );
           check(
             Math.abs(
@@ -1159,6 +1209,14 @@ async function main() {
           );
           evidence.screenshots.push(await screenshot(page, `mobile-${key}-${lang}-share-top`));
           evidence.screenshots.push(await screenshotShareBottom(page, `mobile-${key}-${lang}-share-bottom`));
+          const qrAfterScroll = await page.evaluate(() => {
+            const box = document.querySelector("#share-qr-box").getBoundingClientRect();
+            return { top: box.top, bottom: box.bottom, height: innerHeight };
+          });
+          check(
+            qrAfterScroll.top < qrAfterScroll.height && qrAfterScroll.bottom > 0,
+            `${key} ${lang} share: QR not reachable by scrolling`
+          );
           await page.evaluate(() => document.querySelector(".share__actions")?.scrollIntoView({ block: "end" }));
           await page.waitForTimeout(120);
           check(

@@ -3288,12 +3288,8 @@ html[lang="en"] .site-footer__motto {
 }
 
 /* Phones keep the generous 42svh battle stage and scroll normally. The share
-   card still uses the full width; only short viewports cap its height. */
-@media (max-width: 48rem) {
-  .share__card {
-    max-width: min(100%, calc((100svh - 12rem) * 5 / 7));
-  }
-}
+   card keeps the full available width and 5:7 ratio at every phone height;
+   short phones scroll instead of shrinking the preview/QR. */
 
 /* Short laptops: the 5:7 preview already shrinks with the viewport, but the
    Chinese share title artwork would otherwise keep the right column too tall
@@ -3305,7 +3301,7 @@ html[lang="en"] .site-footer__motto {
   }
 
   .share__panel {
-    gap: var(--space-xs);
+    gap: var(--space-2xs);
   }
 
   .share__meta {
@@ -3346,4 +3342,13 @@ html[lang="en"] .site-footer__motto {
   .app[data-view="share"] .site-tools {
     gap: var(--space-3xs);
   }
+}
+
+/* The share page keeps one complete statistics line. It is ordinary readable
+   copy, so it uses body size and the softer ink role rather than 12px muted
+   metadata; short desktop layouts have already freed space above it. */
+.share__meta {
+  color: var(--color-ink-soft);
+  font-size: var(--text-md);
+  line-height: var(--leading-body);
 }
