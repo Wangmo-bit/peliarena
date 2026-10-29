@@ -38,6 +38,39 @@ text remain real DOM/canvas content.
 The visible H1/H2 always keeps an accessible text alternative (the real title
 copy); English uses the bundled hand font, not an extra generated image.
 
+
+## AI-generated feedback icons (v1.7)
+
+The six rule/vote/result icons are independent crops of a single generated
+source sheet supplied by the project Lead on 2026-10-29. The source sheet was
+created with an AI image-generation tool; the generating model/service and
+prompt are not recorded in the supplied file, so no specific model claim is
+made here. The crops were produced with the local Pillow development tool; the
+runtime does not depend on Python or Pillow.
+
+- Source sheet: `/srv/data/projects/pelican-battle/.qa/feedback-icon-sheet.png`
+  (1312 × 1199, RGBA, transparent background, kept outside this repo)
+- Source SHA-256: `60c9afe5eb9e1367c9015b210d8cc305b3221d8fad54baa3a09fd0d26587ca3a`
+- Processing: alpha-trim each icon cell, add 6% transparent padding, fit on a
+  square transparent canvas, resize to 160 × 160, encode as lossless WebP.
+  The original generated sheet is never shipped or displayed as a single image.
+- Licence status: recorded as AI-generated project artwork for this internal
+  preview. No third-party licence and **no CC0 claim** is made for these icons;
+  they are not copied from an external icon set.
+
+| Output | Source cell (x0, y0, x1, y1) | Output SHA-256 |
+|---|---|---|
+| `feedback-1.webp` | 240, 62, 618, 403 | `eb9b10174dc8e3fe5148f7cb2e8c7c8bca129fc33466e8347071bd069ded9cfb` |
+| `feedback-2.webp` | 240, 425, 618, 781 | `721a9636eb06f4c2c17598badfd9da7cead850d25fdedf558e882052047c9279` |
+| `feedback-3.webp` | 240, 820, 618, 1145 | `fe29a03408e0187265e37ff75b36bbf6777d82db8d0da2a705d2d7ff0ef39598` |
+| `feedback-prompt.webp` | 689, 62, 1115, 403 | `045e32a9ac77e29d488d40041e916a16afb0146a10542489564c0f78db7ba81f` |
+| `feedback-hand.webp` | 689, 425, 1115, 781 | `f4a164bd203ad4738c6ced965239644461a7e4fe7780cdb082b3d510cd0272cf` |
+| `feedback-trophy.webp` | 689, 820, 1115, 1145 | `e87e7a485171185d4efba77ab350d77e0ebf0846a4cd57d9631628ca266d530d` |
+
+These images are decorative only. The `1/2/3`, document/prompt, hand and trophy
+semantics stay in real text, buttons, headings and accessible labels; the images
+carry empty `alt`/`aria-hidden` and are never used as clickable UI or data.
+
 ## Font
 
 - Family: Ma Shan Zheng
