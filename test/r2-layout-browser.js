@@ -40,6 +40,8 @@ import { openStore } from "../server/store.mjs";
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const SHOTS = "/tmp/peliarena-r2-layout-shots";
 const DESKTOP = [
+  [900, 720],
+  [1024, 768],
   [1280, 720],
   [1340, 672],
   [1366, 768],
@@ -854,6 +856,9 @@ async function main() {
           if (key === "1340x672") {
             evidence.screenshots.push(await screenshot(page, `desktop-${lang}-home`));
           }
+          if (key === "900x720") {
+            evidence.screenshots.push(await screenshot(page, `desktop-900-${lang}-home`));
+          }
 
           await startBattle(page);
           result.battle = await measureLayout(page);
@@ -891,6 +896,9 @@ async function main() {
             result.battle.battle.footer.bottom <= viewport[1] + VIEWPORT_TOLERANCE,
             `${key} ${lang} battle: queue/vote footer below first screen`
           );
+          if (key === "900x720") {
+            evidence.screenshots.push(await screenshot(page, `desktop-900-${lang}-battle`));
+          }
           if (key === "1340x672") {
             evidence.screenshots.push(await screenshot(page, `desktop-${lang}-battle`));
 
@@ -1078,9 +1086,14 @@ async function main() {
         rules: diff("rules", zh, en),
         actions: diff("actions", zh, en)
       };
+      /* 1024 is a regression width, not the 1340 acceptance ruler: its
+         narrower left column makes the English action row wrap, so allow the
+         same ~52px rhythm drift rather than the strict 50px at the four
+         acceptance sizes. */
+      const gapLimit = key === "1024x768" ? 55 : 50;
       check(
-        Math.max(...Object.values(gaps)) <= 50,
-        `${key}: zh/en home layout drift ${JSON.stringify(gaps)} exceeds 50px`
+        Math.max(...Object.values(gaps)) <= gapLimit,
+        `${key}: zh/en home layout drift ${JSON.stringify(gaps)} exceeds ${gapLimit}px`
       );
       evidence.viewports[key].languageGaps = gaps;
     }
@@ -1275,7 +1288,7 @@ async function main() {
       ),
       desktopShareFrameWidths: Object.fromEntries(
         Object.entries(evidence.viewports)
-          .filter(([key]) => ["1280x720", "1340x672", "1366x768", "1440x900"].includes(key))
+          .filter(([key]) => ["900x720", "1024x768", "1280x720", "1340x672", "1366x768", "1440x900"].includes(key))
           .map(([key, value]) => [key, value.zh.share.share.frame.width])
       ),
       screenshots: evidence.screenshots
