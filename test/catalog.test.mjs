@@ -16,6 +16,7 @@ import {
   validateSvg
 } from "../server/catalog.mjs";
 import { createPeliarenaServer } from "../server/http.mjs";
+import { openStore } from "../server/store.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const LETTERS = "ABCDEFGH";
@@ -903,12 +904,19 @@ test("the committed catalogue's SVG files are self-contained animated demos", as
 });
 
 test("SVG artwork gets an inline-style CSP without weakening the page CSP", async (t) => {
-  const server = await createPeliarenaServer();
+  /* Inject an isolated in-memory store: starting the server without one would
+     open the checkout's .data/peliarena.sqlite, which may be real preview data. */
+  const store = openStore({ file: ":memory:" });
+  const server = await createPeliarenaServer({ store });
   await new Promise((resolve, reject) => {
     server.once("error", reject);
     server.listen(0, "127.0.0.1", resolve);
   });
-  t.after(() => new Promise((resolve) => server.close(resolve)));
+  t.after(async () => {
+    server.closeAllConnections?.();
+    await new Promise((resolve) => server.close(resolve));
+    store.close();
+  });
 
   const address = server.address();
   assert.equal(typeof address, "object");
