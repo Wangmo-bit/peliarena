@@ -3362,3 +3362,90 @@ html[lang="en"] .site-footer__motto {
     padding-bottom: 0;
   }
 }
+
+/* Compact desktop (900–1023px): narrow PC windows are still desktop web, not
+   phones. Use the same two-column home composition and tight main padding as
+   the >=64rem layout at this width, so the full home and PK fit one screen
+   without shrinking type, touch targets or artwork. Phones (<900px) keep the
+   single-column scrolling layout untouched. */
+@media (min-width: 56.25rem) and (max-width: 63.99rem) {
+  .main {
+    padding-block: var(--space-xs) var(--space-sm);
+  }
+
+  .home {
+    grid-template-columns: minmax(0, 0.92fr) minmax(0, 1fr);
+    column-gap: var(--space-xl);
+    row-gap: 0;
+    min-height: 0;
+    padding-block: 0;
+  }
+
+  .home__intro {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+    min-width: 0;
+    padding-block: var(--space-xs);
+  }
+
+  .title-lockup {
+    order: initial;
+    max-width: 32rem;
+  }
+
+  .tagline {
+    order: initial;
+    margin-top: var(--space-xs);
+    padding-left: var(--space-2xl);
+  }
+
+  .rules-preview {
+    order: initial;
+    margin-top: var(--space-lg);
+    gap: var(--space-md);
+  }
+
+  .home__notice {
+    order: initial;
+  }
+
+  .home__actions {
+    order: initial;
+    margin-top: var(--space-lg);
+  }
+
+  .home__meta {
+    order: initial;
+  }
+
+  .hero {
+    order: initial;
+    grid-column: 2;
+    grid-row: 1;
+    margin: 0;
+  }
+
+  .hero__img {
+    width: auto;
+    max-width: 100%;
+    max-height: var(--size-hero-desktop-height);
+    margin: 0 auto;
+    object-fit: contain;
+  }
+
+  .rule-line {
+    gap: var(--space-xs) var(--space-md);
+  }
+
+  .rule-line__num {
+    width: var(--size-feedback-number);
+    height: var(--size-feedback-number);
+  }
+
+  .rule-line__icon {
+    width: var(--size-feedback-icon);
+    height: var(--size-feedback-icon);
+  }
+}
