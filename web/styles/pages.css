@@ -3206,6 +3206,11 @@ html[lang="en"] .dialog__title--art .art-title__text {
   line-height: var(--leading-title);
 }
 
+.tagline__text {
+  text-wrap: balance;
+  word-break: keep-all;
+}
+
 /* English page/dialog/share titles, footer motto and short quips previously
    inherited the Chinese brush face. Keep the hand-drawn scene, artwork and
    Chinese display titles, but render running English in the readable body

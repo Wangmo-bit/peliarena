@@ -558,7 +558,9 @@ async function testDialogsAndContract(browser, origin, deviceCookie, evidence) {
               clientHeight: paper.clientHeight
             },
             rows: document.querySelectorAll("#rules-dialog .rule-row").length,
-            fourthRule: Boolean(document.querySelector("#rules-dialog .rule4")),
+            fourthRule: Boolean(
+              document.querySelector('#rules-dialog [data-i18n="rules.rule4"]')
+            ),
             closeVisible: document.querySelector("#rules-dialog .dialog__close")?.getClientRects().length > 0,
             actionVisible:
               document.querySelector("#rules-dialog .dialog__actions .btn")?.getClientRects().length > 0
@@ -575,26 +577,35 @@ async function testDialogsAndContract(browser, origin, deviceCookie, evidence) {
 
         const fourth = await page.evaluate(() => {
           const list = document.querySelector("#rules-dialog .rules-list");
-          const existing = list.querySelector(".rule4");
+          const rows = [...list.querySelectorAll("li.rule-row")];
+          /* The UI branch's real contract is a fourth li.rule-row containing
+             [data-i18n="rules.rule4"]; there is no .rule4 class. Prefer the
+             real row, and never synthesize a fifth row when four exist. */
+          const realFourth = list
+            .querySelector('[data-i18n="rules.rule4"]')
+            ?.closest("li.rule-row");
+          let row = realFourth;
           let synthetic = false;
-          if (!existing) {
-            const source = list.querySelector(".rule-row:last-child");
+          if (!row && rows.length < 4) {
+            const source = rows[rows.length - 1];
             const clone = source.cloneNode(true);
-            clone.classList.add("rule4");
+            clone.dataset.r2Synthetic = "rules.rule4";
             const text = clone.querySelector(".rule-row__text");
             if (text) text.textContent = "PK过程中不展示模型名称，败者揭晓时展示。";
             list.appendChild(clone);
+            row = clone;
             synthetic = true;
           }
+          if (!row) row = rows[rows.length - 1];
           const paper = document.querySelector("#rules-dialog .dialog__paper");
-          const row = list.querySelector(".rule4");
           const rowBox = row.getBoundingClientRect();
           const paperBox = paper.getBoundingClientRect();
           paper.scrollTop = paper.scrollHeight;
           const action = document.querySelector("#rules-dialog .dialog__actions .btn").getBoundingClientRect();
           return {
             synthetic,
-            rows: list.querySelectorAll(".rule-row").length,
+            hasRealFourth: Boolean(realFourth),
+            rows: list.querySelectorAll("li.rule-row").length,
             rowInsideWidth: rowBox.left >= paperBox.left - 1 && rowBox.right <= paperBox.right + 1,
             scrollHeight: paper.scrollHeight,
             clientHeight: paper.clientHeight,
@@ -698,6 +709,7 @@ async function testDialogsAndContract(browser, origin, deviceCookie, evidence) {
           title: dialog.title,
           rows: dialog.rows,
           syntheticFourthRule: fourth.synthetic,
+          realFourthRule: fourth.hasRealFourth,
           fourthRuleRows: fourth.rows,
           fourthRuleOverflow: !fourth.rowInsideWidth,
           fourthRuleReachable: fourth.actionReachable || fourth.scrollHeight > fourth.clientHeight,
