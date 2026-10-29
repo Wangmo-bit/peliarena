@@ -95,6 +95,11 @@ test("the audit rejects each forbidden raw value and structural escape", () => {
   }
 });
 
+test("v1.7 keeps the confirmed 1.5s defeat-plus-entry motion budget", () => {
+  assert.match(TOKENS_CSS, /--motion-duration-defeat:\s*1100ms/);
+  assert.match(TOKENS_CSS, /--motion-duration-entry:\s*400ms/);
+});
+
 test("valid token consumption is accepted rather than rejected wholesale", () => {
   const css = `.valid {
     color: var(--color-ink);

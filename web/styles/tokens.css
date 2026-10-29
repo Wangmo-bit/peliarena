@@ -112,7 +112,7 @@
   --motion-duration-dot: 1500ms;
   --motion-duration-quip: 2400ms;
   --motion-duration-toast: 2800ms;
-  --motion-duration-defeat: 1500ms;
+  --motion-duration-defeat: 1100ms;
   --motion-duration-entry: 400ms;
   --motion-easing-enter: cubic-bezier(0.2, 0.7, 0.2, 1);
   --motion-easing-exit: cubic-bezier(0.4, 0, 1, 1);
