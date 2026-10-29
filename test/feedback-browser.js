@@ -20,7 +20,7 @@
  */
 
 import path from "node:path";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { lstat, mkdtemp, readFile, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { execFileSync } from "node:child_process";
@@ -46,6 +46,49 @@ const DEMO_WORDING = /演示|自绘|非真实|Demo\s+Sample|Demo\s+mode|not a re
 
 function check(condition, message) {
   if (!condition) throw new Error(message);
+}
+
+const TEMP_PREFIX = "peliarena-feedback-";
+
+/* mkdtemp gives us the only path this test is allowed to remove. Resolve it,
+   prove it is a real directory (not a link) directly under the platform temp
+   root and still carries our mkdtemp prefix, then return the resolved path. */
+async function verifiedTempDir(candidate, { missingOk = false } = {}) {
+  if (typeof candidate !== "string" || candidate === "" || !path.isAbsolute(candidate)) {
+    throw new Error(`refusing temp path: ${String(candidate)}`);
+  }
+  const resolved = path.resolve(candidate);
+  if (!path.basename(resolved).startsWith(TEMP_PREFIX)) {
+    throw new Error(`refusing temp path without ${TEMP_PREFIX}: ${resolved}`);
+  }
+  let info;
+  try {
+    info = await lstat(resolved);
+  } catch (error) {
+    if (missingOk && error?.code === "ENOENT") return null;
+    throw error;
+  }
+  if (info.isSymbolicLink()) {
+    throw new Error(`refusing symlinked temp path: ${resolved}`);
+  }
+  if (!info.isDirectory()) {
+    throw new Error(`refusing non-directory temp path: ${resolved}`);
+  }
+  const tempRoot = await realpath(tmpdir());
+  const real = await realpath(resolved);
+  if (path.dirname(real) !== tempRoot) {
+    throw new Error(`refusing temp path outside ${tempRoot}: ${real}`);
+  }
+  if (!path.basename(real).startsWith(TEMP_PREFIX)) {
+    throw new Error(`refusing resolved temp path without ${TEMP_PREFIX}: ${real}`);
+  }
+  return real;
+}
+
+async function removeVerifiedTempDir(candidate) {
+  const real = await verifiedTempDir(candidate, { missingOk: true });
+  if (!real) return;
+  await rm(real, { recursive: true, force: true });
 }
 
 function sleep(ms) {
@@ -411,7 +454,8 @@ function assertArtRevision(requests, label) {
 }
 
 async function main() {
-  const tempDir = await mkdtemp(path.join(tmpdir(), "peliarena-feedback-"));
+  const createdTempDir = await mkdtemp(path.join(tmpdir(), TEMP_PREFIX));
+  const tempDir = await verifiedTempDir(createdTempDir);
   const storeFile = path.join(tempDir, "feedback.sqlite");
   const base = JSON.parse(await readFile(path.join(ROOT, "data/catalog.json"), "utf8"));
   check(base.entries.length === 8, "the fixture expects the 8-entry demo catalogue");
@@ -1258,7 +1302,7 @@ async function main() {
     if (browser) await browser.close().catch(() => {});
     await stopServer(current).catch(() => {});
     await stopServer(legacy).catch(() => {});
-    await rm(tempDir, { recursive: true, force: true });
+    await removeVerifiedTempDir(tempDir);
   }
 }
 
