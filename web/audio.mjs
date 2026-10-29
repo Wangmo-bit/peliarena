@@ -11,9 +11,11 @@ let t = (key) => key;
 
 function render() {
   if (!(button instanceof HTMLButtonElement)) return;
+  /* WAI toggle-button: the accessible name stays stable ("Background music");
+     the on/off state is carried only by aria-pressed (and the visual track). */
   button.setAttribute("aria-pressed", String(enabled));
   button.classList.toggle("is-on", enabled);
-  button.setAttribute("aria-label", t(enabled ? "music.pause" : "music.play"));
+  button.setAttribute("aria-label", t("music.label"));
 }
 
 export function initAudio({ translate, onError } = {}) {
@@ -32,6 +34,11 @@ export function applyAudioConfig(music) {
   const src = typeof music?.src === "string" && music.src.startsWith("/") ? music.src : null;
   const ready = Boolean(src) && music?.status === "ready";
   if (!ready) {
+    if (enabled) {
+      audio?.pause();
+      enabled = false;
+      render();
+    }
     button.setAttribute("aria-disabled", "true");
     return;
   }

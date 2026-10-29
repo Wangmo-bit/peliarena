@@ -5,6 +5,7 @@
    the DOM page, not pasted into the card as a screenshot. */
 
 import qrcode from "/web/vendor/qrcode.mjs";
+import { artworkUrl } from "./ui.mjs";
 
 const CARD_WIDTH = 900;
 const CARD_HEIGHT = 1260;
@@ -15,6 +16,47 @@ export class ShareRenderError extends Error {
     this.name = "ShareRenderError";
     this.kind = kind;
   }
+}
+
+/* The internal demo entries keep their catalogue ids and stored snapshots. The
+   public display names are fixed for the intranet experience. Old immutable
+   snapshots still carry "Demo Sample A–H" in their JSON; only rendering maps
+   those exact names to the current display alias. Live or any other names pass
+   through untouched, and the server snapshot/token/artUrl/stats stay unchanged. */
+export const DEMO_DISPLAY_NAMES = Object.freeze({
+  "demo-a": "GPT-4.1",
+  "demo-b": "Claude 3.7 Sonnet",
+  "demo-c": "Gemini 2.5 Pro",
+  "demo-d": "DeepSeek V3",
+  "demo-e": "Qwen3",
+  "demo-f": "Kimi K2",
+  "demo-g": "GLM-4.5",
+  "demo-h": "Grok 3"
+});
+
+const LEGACY_DEMO_NAME_IDS = Object.freeze({
+  "Demo Sample A": "demo-a",
+  "Demo Sample B": "demo-b",
+  "Demo Sample C": "demo-c",
+  "Demo Sample D": "demo-d",
+  "Demo Sample E": "demo-e",
+  "Demo Sample F": "demo-f",
+  "Demo Sample G": "demo-g",
+  "Demo Sample H": "demo-h"
+});
+
+export function demoDisplayName(id) {
+  return DEMO_DISPLAY_NAMES[id] ?? null;
+}
+
+export function displayChampionName(name, { mode = "live" } = {}) {
+  if (mode !== "demo" || typeof name !== "string") return name;
+  const id = LEGACY_DEMO_NAME_IDS[name];
+  return id ? DEMO_DISPLAY_NAMES[id] : name;
+}
+
+export function displaySnapshotChampionName(snapshot) {
+  return displayChampionName(snapshot?.champion?.name, { mode: snapshot?.mode });
 }
 
 export function shareUrl(token) {
@@ -71,10 +113,11 @@ async function loadArt(src) {
   if (typeof src !== "string" || src.trim() === "") {
     throw new ShareRenderError("art", "artwork URL is missing");
   }
-  if (imageCache.has(src)) return imageCache.get(src);
+  const resolved = artworkUrl(src);
+  if (imageCache.has(resolved)) return imageCache.get(resolved);
   const image = new Image();
   image.decoding = "async";
-  image.src = src;
+  image.src = resolved;
   try {
     if (typeof image.decode === "function") await image.decode();
     else {
@@ -87,10 +130,10 @@ async function loadArt(src) {
       throw new Error("artwork has no intrinsic size");
     }
   } catch {
-    imageCache.delete(src);
+    imageCache.delete(resolved);
     throw new ShareRenderError("art", "artwork failed to load");
   }
-  imageCache.set(src, image);
+  imageCache.set(resolved, image);
   return image;
 }
 
@@ -441,7 +484,7 @@ export async function drawShareCanvas(canvas, snapshot, token, { t, lang = "zh" 
   drawCrown(ctx, width - 118, 952, 34, ink);
   ctx.fillStyle = ink;
   ctx.textAlign = "center";
-  const name = snapshot.champion.name;
+  const name = displayChampionName(snapshot.champion.name, { mode: snapshot.mode });
   const nameSize = fitFont(ctx, name, 46, 600, hand);
   ctx.font = `400 ${nameSize}px ${hand}`;
   ctx.fillText(name, width / 2, 974);
@@ -526,13 +569,16 @@ export async function drawShareCanvas(canvas, snapshot, token, { t, lang = "zh" 
     74,
     1190
   );
-  ctx.fillStyle = inkMuted;
-  ctx.font = `400 15px ${body}`;
-  ctx.fillText(
-    translate(snapshot.mode === "demo" ? "share.demoNote" : "share.liveNote", {}, lang),
-    74,
-    1210
+  const cardNote = translate(
+    snapshot.mode === "demo" ? "share.demoNote" : "share.liveNote",
+    {},
+    lang
   );
+  if (cardNote) {
+    ctx.fillStyle = inkMuted;
+    ctx.font = `400 15px ${body}`;
+    ctx.fillText(cardNote, 74, 1210);
+  }
 
   ctx.restore();
   return { width, height, dpr, qrUrl: shareUrl(token) };

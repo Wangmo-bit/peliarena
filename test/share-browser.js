@@ -357,7 +357,7 @@ async page => {
       await sleep(3000);
       await route.continue();
     });
-    await g.route("**/api/art/*", async (route) => {
+    await g.route(/\/api\/art\//, async (route) => {
       await sleep(4000);
       await route.continue();
     });
@@ -521,7 +521,7 @@ async page => {
     lp.on("request", (request) => {
       if (request.method() === "POST" && request.url().endsWith("/api/shares")) leavePosts += 1;
     });
-    await lp.route("**/api/art/*", async (route) => {
+    await lp.route(/\/api\/art\//, async (route) => {
       await sleep(4000);
       await route.continue();
     });
@@ -618,7 +618,7 @@ async page => {
     ap.on("request", (request) => {
       if (request.method() === "POST" && request.url().endsWith("/api/shares")) artPosts += 1;
     });
-    await ap.route("**/api/art/*", (route) => route.abort());
+    await ap.route(/\/api\/art\//, (route) => route.abort());
     await ap.goto(`${origin}/#/share/${one.token}`, { waitUntil: "domcontentloaded" });
     await waitForShareError(ap);
     const artFailure = await ap.evaluate(() => ({
@@ -629,7 +629,7 @@ async page => {
     check(artFailure.text.includes("作品图"), `art failure text is not explicit: ${artFailure.text}`);
     check(artFailure.previewHidden, "an artwork failure must not publish a placeholder card");
     check(artFailure.downloadDisabled, "download must stay disabled after an artwork failure");
-    await ap.unroute("**/api/art/*");
+    await ap.unroute(/\/api\/art\//);
     await ap.click("#share-error-retry");
     await waitForCard(ap, one.token);
     const artRetry = await readCard(ap);
@@ -1020,18 +1020,25 @@ async page => {
           natural: [art.naturalWidth, art.naturalHeight]
         },
         facts: {
-          version: document.querySelector("#result-version")?.textContent ?? "",
+          versionLinePresent: Boolean(document.querySelector("#result-version")),
+          versionLineVisible: (() => {
+            const node = document.querySelector("#result-version");
+            if (!(node instanceof HTMLElement)) return false;
+            return !node.hidden && node.getClientRects().length > 0;
+          })(),
+          versionLineText: document.querySelector("#result-version")?.textContent ?? "",
           sub: document.querySelector("#result-sub")?.textContent ?? "",
           rankLabel:
             document.querySelector('.result__stat span[data-i18n="result.siteRank"]')?.textContent ?? "",
           rank: document.querySelector("#result-rank")?.textContent ?? "",
           wins: document.querySelector("#result-wins")?.textContent ?? "",
           roundMetaPresent: Boolean(document.querySelector("#result-round-meta")),
-          duplicatedRatio: /7\s*\/\s*7/.test(bodyText)
+          duplicatedRatio: /7\s*\/\s*7/.test(bodyText),
+          visibleText: document.querySelector("#view-result")?.innerText ?? ""
         },
         fonts: {
           name: getComputedStyle(name).fontSize,
-          meta: getComputedStyle(document.querySelector("#result-version")).fontSize
+          meta: getComputedStyle(document.querySelector("#result-sub")).fontSize
         }
       };
     });
@@ -1059,10 +1066,12 @@ async page => {
       "result artwork is stretched on the phone"
     );
     check(
-      phone.facts.version.includes(seven.share.version.id) &&
-        phone.facts.version.includes("UTC+8") &&
-        /\d{2}:\d{2}/.test(phone.facts.version),
-      `result facts lack version/time: ${phone.facts.version}`
+      !phone.facts.versionLineVisible && !phone.facts.versionLineText.trim(),
+      `the removed result version/time line is still visible: ${phone.facts.versionLineText}`
+    );
+    check(
+      !/提示词\s*(?:v|V|版本)|Prompt\s+v|UTC\+8/.test(phone.facts.visibleText),
+      `result page still exposes prompt version/time copy: ${phone.facts.visibleText}`
     );
     check(phone.facts.rankLabel.includes("统计时"), `rank label is not about statistics time: ${phone.facts.rankLabel}`);
     check(
