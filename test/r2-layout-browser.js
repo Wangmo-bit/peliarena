@@ -1273,6 +1273,11 @@ async function main() {
       languageGaps: Object.fromEntries(
         Object.entries(evidence.viewports).map(([key, value]) => [key, value.languageGaps])
       ),
+      desktopShareFrameWidths: Object.fromEntries(
+        Object.entries(evidence.viewports)
+          .filter(([key]) => ["1280x720", "1340x672", "1366x768", "1440x900"].includes(key))
+          .map(([key, value]) => [key, value.zh.share.share.frame.width])
+      ),
       screenshots: evidence.screenshots
     };
     console.log(JSON.stringify(summary, null, 2));

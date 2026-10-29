@@ -3283,7 +3283,7 @@ html[lang="en"] .site-footer__motto {
      QR panel, so the complete 5:7 card and every action fit short screens.
      The 34rem cap keeps the 1440×900 card near its previous size. */
   .share__card {
-    max-width: min(34rem, calc((100svh - 11rem) * 5 / 7));
+    max-width: min(34rem, calc((100svh - 9rem) * 5 / 7));
   }
 }
 
@@ -3351,4 +3351,14 @@ html[lang="en"] .site-footer__motto {
   color: var(--color-ink-soft);
   font-size: var(--text-md);
   line-height: var(--leading-body);
+}
+
+/* Short desktop share pages already hide the footer; trim the page-level
+   bottom gutter so the larger 5:7 preview and the 16px statistics line still
+   fit, rather than shrinking the card or the readable copy. Phones keep their
+   own full-width scrolling layout. */
+@media (min-width: 64rem) {
+  .app[data-view="share"] .main {
+    padding-bottom: 0;
+  }
 }
