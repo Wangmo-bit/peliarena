@@ -2,7 +2,7 @@
    deliberately small result placeholder. P3 owns the full result/share UI;
    unfinished routes stay explicit placeholders rather than fake data. */
 
-import { initI18n, onLangChange, t, getLang } from "./i18n.mjs";
+import { initI18n, onLangChange, t, getLang, translatePrompt } from "./i18n.mjs";
 import {
   createSession,
   createShare,
@@ -94,7 +94,6 @@ const loadingErrorText = $("#loading-error-text");
 const promptDialog = $("#prompt-dialog");
 const entryDialog = $("#entry-dialog");
 const promptText = $("#prompt-text");
-const promptNote = $("#prompt-note");
 const shareCard = $("#share-card");
 const sharePreview = $("#share-preview");
 const sharePending = $("#share-pending");
@@ -517,15 +516,58 @@ function syncMusicConfig() {
   applyAudioConfig(state.meta?.config?.music ?? null);
 }
 
+const PROMPT_NOTE_ID = "prompt-translation-note";
+
+function hasHanText(value) {
+  return /[\u3400-\u9fff]/.test(value);
+}
+
+/* The prompt dialog markup has no note slot by design, so create one once and
+   reuse it across language switches, closes and reopens. It is not focusable,
+   which keeps dialog focus on the existing close/copy controls. */
+function promptNoteNode() {
+  let note = document.getElementById(PROMPT_NOTE_ID);
+  if (!(note instanceof HTMLElement) && promptText instanceof HTMLTextAreaElement) {
+    note = document.createElement("p");
+    note.id = PROMPT_NOTE_ID;
+    note.className = "prompt__meta prompt__translation-note";
+    note.hidden = true;
+    note.style.display = "none";
+    promptText.after(note);
+  }
+  return note instanceof HTMLElement ? note : null;
+}
+
 function renderPrompt() {
   hideLegacyVersionPanels();
   if (!(promptText instanceof HTMLTextAreaElement)) return;
   const version = currentVersion();
-  promptText.value = version?.prompt ?? "";
-  if (promptNote) {
-    const note = state.meta?.mode === "live" ? t("prompt.liveNote") : "";
-    promptNote.textContent = note;
-    promptNote.hidden = !note;
+  const prompt = translatePrompt(version?.prompt ?? "", getLang());
+  promptText.value = prompt.text;
+  const liveNote = state.meta?.mode === "live" ? t("prompt.liveNote") : "";
+  const translationNote =
+    getLang() === "en"
+      ? t(prompt.hasTranslation ? "prompt.translationNote" : "prompt.untranslatedNote")
+      : "";
+  /* An unknown non-Chinese canonical prompt is shown in Chinese UI as raw
+     original text, never presented as a Chinese translation. */
+  const originalNote =
+    getLang() === "zh" && !prompt.hasTranslation && !hasHanText(prompt.text)
+      ? t("prompt.originalNote")
+      : "";
+  const noteText = [translationNote, originalNote, liveNote].filter(Boolean).join(" ");
+  const note = promptNoteNode();
+  if (note) {
+    note.textContent = noteText;
+    note.hidden = !noteText;
+    /* .prompt__meta sets display:flex in a later stylesheet than [hidden];
+       keep the empty note genuinely out of the Chinese dialog layout. */
+    note.style.display = noteText ? "" : "none";
+  }
+  if (note && (translationNote || originalNote)) {
+    promptText.setAttribute("aria-describedby", note.id);
+  } else {
+    promptText.removeAttribute("aria-describedby");
   }
 }
 
@@ -557,6 +599,11 @@ async function copyPrompt() {
     }
   }
   if (!copied) {
+    /* The async clipboard attempt may have lost the selection; reselect the
+       exact text that is on screen before the in-page fallback. */
+    promptText.focus();
+    promptText.select();
+    promptText.setSelectionRange(0, promptText.value.length);
     try {
       copied = document.execCommand("copy");
     } catch {
@@ -958,7 +1005,24 @@ function setShareFailure({ kind, token }) {
   }
 }
 
+/* The page keeps the same snapshot's rank and one full UTC+8 statistics time.
+   The share API only creates snapshots with siteRank >= 1; a missing or
+   out-of-contract value falls back to the explicit dash rather than inventing
+   or normalising a rank. */
+function sharePageMeta(snapshot, lang) {
+  const rank =
+    Number.isInteger(snapshot?.siteRank) && snapshot.siteRank >= 1
+      ? String(snapshot.siteRank)
+      : t("share.rankNotRecorded", {}, lang);
+  return t(
+    "share.meta",
+    { rank, statsAt: formatStatsAt(snapshot?.statsAt, lang) },
+    lang
+  );
+}
+
 function publishShare(result, anchor) {
+  const pageMeta = sharePageMeta(anchor.snapshot, anchor.lang);
   if (state.shareOutput?.url) URL.revokeObjectURL(state.shareOutput.url);
   const url = URL.createObjectURL(result.blob);
   state.shareOutput = {
@@ -987,13 +1051,7 @@ function publishShare(result, anchor) {
   if (sharePending) sharePending.hidden = true;
   if (shareCard) shareCard.setAttribute("aria-busy", "false");
   setShareDownloadState(true, "share.download");
-  if (shareMeta) {
-    shareMeta.textContent = t(
-      "share.meta",
-      { statsAt: formatStatsAt(anchor.snapshot.statsAt, anchor.lang) },
-      anchor.lang
-    );
-  }
+  if (shareMeta) shareMeta.textContent = pageMeta;
 }
 
 function startShareRender({ token, snapshot, seq, lang = getLang() }) {
@@ -1426,13 +1484,20 @@ function bindEvents() {
     if (state.route?.name === "leaderboard" && state.leaderboardData) renderLeaderboard();
     if (state.route?.name === "prompt" && promptDialog?.open) renderPrompt();
     if (entryDialog?.open && state.entryData) renderEntryDetail(state.entryData);
-    if (state.route?.name === "share" && state.shareSnapshot) {
-      startShareRender({
-        token: state.shareToken,
-        snapshot: state.shareSnapshot,
-        seq: state.shareSeq,
-        lang: getLang()
-      });
+    if (state.route?.name === "share") {
+      if (state.shareSnapshot) {
+        startShareRender({
+          token: state.shareToken,
+          snapshot: state.shareSnapshot,
+          seq: state.shareSeq,
+          lang: getLang()
+        });
+      } else if (state.shareFailure) {
+        /* A fetch failure has no snapshot to re-render; refresh its message. */
+        setShareFailure({ ...state.shareFailure });
+      } else if (shareMeta) {
+        shareMeta.textContent = t("share.loading");
+      }
     }
     if (state.route?.name === "loading" && state.loading) setQuip(state.loading);
     if (state.loadingError) {

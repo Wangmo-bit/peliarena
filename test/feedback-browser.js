@@ -1,5 +1,5 @@
 /*
- * Peliarena v1.8 feedback browser acceptance.
+ * Peliarena v1.9 feedback browser acceptance.
  *
  * Run directly:
  *   node test/feedback-browser.js
@@ -10,6 +10,11 @@
  *
  * Coverage:
  * - multi-version meta: the UI shows/copies/starts only versions[0]
+ * - Chinese prompt shows/copies the canonical text; English shows/copies the
+ *   faithful translation only on an exact full canonical match. A changed
+ *   prompt is shown/copied untranslated with an explicit no-translation label;
+ *   a non-Chinese unknown prompt in Chinese UI is marked as the raw original.
+ *   A real clipboard-write failure exercises execCommand.
  * - legacy immutable demo share JSON stays byte-identical; old "Demo Sample A"
  *   is mapped to the v1.7 display alias only while rendering the PNG
  * - no visible/aria "demo/self-drawn/not a real ranking" wording
@@ -17,8 +22,9 @@
  * - slow/failed next-challenger image keeps votes locked and offers retry
  * - music default off, real play/pause, stable label and aria-pressed, failures
  * - real PNG/QR preview through the browser canvas, not a mocked API
- * - v1.8 rules copy has four items; old and new share pages/PNGs each show one
- *   full statsAt date+time+UTC+8 and no prompt version
+ * - v1.9 rules copy has four items; the share page DOM shows the same snapshot's
+ *   rank and exactly one full statsAt date+time+UTC+8 in Chinese and English,
+ *   and the page fits one desktop screen at every frozen viewport
  */
 
 import path from "node:path";
@@ -29,6 +35,7 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { createPeliarenaServer } from "../server/http.mjs";
 import { openStore } from "../server/store.mjs";
+import { PROMPT_TRANSLATIONS, t, translatePrompt } from "../web/i18n.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const LETTERS = ["A", "B", "C", "D", "E", "F", "G", "H"];
@@ -42,9 +49,18 @@ const NEW_NAMES = {
   "demo-g": "GLM-4.5",
   "demo-h": "Grok 3"
 };
-const CURRENT_PROMPT = "当前统一题词：画一只正在骑自行车的鹈鹕，透明背景。";
+const ENGLISH_PROMPT =
+  "Create a self-contained SVG animation of a pelican riding a bicycle. Use a transparent background and do not draw any additional scenery. Show the entire pelican and bicycle, and include rotating wheels and a pedaling motion. Implement the animation within the SVG using native SVG or CSS animation, and respect prefers-reduced-motion. Do not reference external images or resources.";
 const OLD_PROMPT = "历史题词：这段文字不应出现在当前页面的提示词面板中。";
 const DEMO_WORDING = /演示|自绘|非真实|Demo\s+Sample|Demo\s+mode|not a real ranking/i;
+const DESKTOP_VIEWPORTS = [
+  [900, 720],
+  [1024, 768],
+  [1280, 720],
+  [1340, 672],
+  [1366, 768],
+  [1440, 900]
+];
 
 function check(condition, message) {
   if (!condition) throw new Error(message);
@@ -214,7 +230,7 @@ function makeLegacyCatalog(base) {
   };
 }
 
-function makeCurrentCatalog(base) {
+function makeCurrentCatalog(base, currentPrompt) {
   const oldEntries = LETTERS.map((letter, index) => ({
     ...base.entries[index],
     id: `old-${letter.toLowerCase()}`,
@@ -224,7 +240,7 @@ function makeCurrentCatalog(base) {
   return {
     ...base,
     versions: [
-      { ...base.versions[0], prompt: CURRENT_PROMPT },
+      { ...base.versions[0], prompt: currentPrompt },
       { id: "v0", prompt: OLD_PROMPT, createdAt: null }
     ],
     entries: [
@@ -249,6 +265,43 @@ async function noDemoWording(page, where) {
     !DEMO_WORDING.test(haystack),
     `${where} still shows demo wording: ${haystack.replace(/\s+/g, " ").slice(0, 700)}`
   );
+}
+
+function countOccurrences(text, part) {
+  if (typeof text !== "string" || typeof part !== "string" || part === "") return 0;
+  return text.split(part).length - 1;
+}
+
+async function waitForToast(page, needle) {
+  await page.waitForFunction(
+    (expected) => {
+      const toast = document.querySelector("#toast");
+      return Boolean(toast && !toast.hidden && toast.textContent.includes(expected));
+    },
+    needle,
+    { timeout: 5000 }
+  );
+}
+
+async function readPromptState(page) {
+  return page.evaluate(() => {
+    const textarea = document.querySelector("#prompt-text");
+    const note = document.querySelector("#prompt-translation-note");
+    const versionSelect = document.querySelector("#prompt-version");
+    return {
+      value: textarea?.value ?? "",
+      noteText: note?.textContent ?? "",
+      noteVisible: Boolean(note && !note.hidden && note.getClientRects().length > 0),
+      noteDisplay: note ? getComputedStyle(note).display : "",
+      noteHeight: note ? note.getBoundingClientRect().height : 0,
+      noteTabIndex: note?.tabIndex ?? null,
+      describedBy: textarea?.getAttribute("aria-describedby") ?? "",
+      versionSelectVisible: Boolean(
+        versionSelect && !versionSelect.hidden && versionSelect.getClientRects().length > 0
+      ),
+      dialogOpen: Boolean(document.querySelector("#prompt-dialog")?.open)
+    };
+  });
 }
 
 async function newPage(browser, origin, options = {}) {
@@ -461,9 +514,63 @@ async function main() {
   const storeFile = path.join(tempDir, "feedback.sqlite");
   const base = JSON.parse(await readFile(path.join(ROOT, "data/catalog.json"), "utf8"));
   check(base.entries.length === 8, "the fixture expects the 8-entry demo catalogue");
+  const CURRENT_PROMPT = base.versions[0].prompt;
+
+  /* The English prompt must be a translation of the exact canonical Chinese
+     string, never a replacement for the catalogue data. A near-match must not
+     borrow it. */
+  check(
+    PROMPT_TRANSLATIONS[CURRENT_PROMPT] === ENGLISH_PROMPT,
+    "the canonical prompt has no exact English translation"
+  );
+  const translated = translatePrompt(CURRENT_PROMPT, "en");
+  check(translated.translated && translated.text === ENGLISH_PROMPT, "translatePrompt is not exact-match");
+  const nearMatch = translatePrompt(`${CURRENT_PROMPT}（改版）`, "en");
+  check(
+    !nearMatch.translated && nearMatch.text === `${CURRENT_PROMPT}（改版）`,
+    "a changed prompt incorrectly reused the canonical translation"
+  );
+  const paddedMatch = translatePrompt(`${CURRENT_PROMPT}\n`, "en");
+  check(
+    !paddedMatch.translated && paddedMatch.text === `${CURRENT_PROMPT}\n`,
+    "a whitespace-padded prompt incorrectly reused the canonical translation"
+  );
+  check(
+    translatePrompt(CURRENT_PROMPT, "zh").text === CURRENT_PROMPT,
+    "the Chinese prompt is not passed through unchanged"
+  );
+
+  /* Frozen A/C copy contract. */
+  check(t("result.title", {}, "en") === "Champion revealed!", "English result title copy drifted");
+  check(
+    t("share.title", {}, "en") === "Show this one to your friends!" &&
+      t("share.titleDesktop", {}, "en") === "Show this one to your friends!",
+    "English share title copy drifted"
+  );
+  check(
+    t("share.cardTitle", {}, "zh") === "我的擂主" &&
+      t("share.cardTitle", {}, "en") === "MY CHAMPION",
+    "share.cardTitle copy drifted"
+  );
+  check(
+    typeof t("share.roundWins", {}, "zh") === "string" &&
+      typeof t("share.roundWins", {}, "en") === "string",
+    "share.roundWins was removed"
+  );
+  check(
+    t("result.title", {}, "zh") === "你的最终擂主，揭晓！" &&
+      t("share.title", {}, "zh") === "把你的选择，带走吧。" &&
+      t("share.titleDesktop", {}, "zh") === "这只，必须让朋友看看。",
+    "frozen Chinese title copy changed"
+  );
+  check(
+    t("leaderboard.title", {}, "en") === "Pelican Leaderboard" &&
+      t("leaderboard.title", {}, "zh") === "鹈鹕榜单",
+    "leaderboard title copy drifted from its generated artwork"
+  );
 
   const legacyCatalog = makeLegacyCatalog(base);
-  const currentCatalog = makeCurrentCatalog(base);
+  const currentCatalog = makeCurrentCatalog(base, CURRENT_PROMPT);
   const entryNames = new Map(
     currentCatalog.entries
       .filter((entry) => entry.versionId === currentCatalog.versions[0].id)
@@ -569,11 +676,20 @@ async function main() {
     const meta = await httpClient(origin).json("/api/meta");
     check(meta.versions.length === 2, "the fixture should expose two versions in /api/meta");
     check(meta.versions[0].id === currentVersionId, "versions[0] is not the current version");
-    check(meta.versions[0].prompt === CURRENT_PROMPT, "versions[0] is not the current prompt");
+    check(
+      meta.versions[0].prompt === CURRENT_PROMPT,
+      "the /api/meta canonical Chinese prompt is not byte-identical to the catalogue"
+    );
+    check(
+      !("promptEn" in meta.versions[0]) && !("translation" in meta.versions[0]),
+      "/api/meta grew a translation field; the canonical record must stay unchanged"
+    );
     evidence.meta = {
       versions: meta.versions.map((version) => version.id),
       currentVersionId,
-      currentPromptMatches: meta.versions[0].prompt === CURRENT_PROMPT
+      canonicalPromptBytes: Buffer.byteLength(meta.versions[0].prompt, "utf8"),
+      currentPromptMatches: meta.versions[0].prompt === CURRENT_PROMPT,
+      englishPromptTranslated: translated.translated
     };
 
     /* ------------------------------------------------------------------ */
@@ -611,57 +727,272 @@ async function main() {
       check(home.musicPressed === "false", "music must default to off");
       await noDemoWording(zh.page, "home");
 
-      /* Prompt dialog: current prompt, no history select, real copy. */
+      /* Chinese prompt dialog: the canonical Chinese text is shown and copied,
+         with no history picker and no English translation note. */
       await zh.page.click('a[href="#/prompt"]');
-      await zh.page.waitForFunction(() => document.querySelector("#prompt-dialog")?.open, undefined, {
+      await zh.page.waitForFunction(
+        (expected) =>
+          document.querySelector("#prompt-dialog")?.open &&
+          document.querySelector("#prompt-text")?.value === expected,
+        CURRENT_PROMPT,
+        { timeout: 5000 }
+      );
+      const promptZh = await readPromptState(zh.page);
+      check(promptZh.value === CURRENT_PROMPT, "the Chinese textarea is not the canonical prompt");
+      check(!promptZh.value.includes(OLD_PROMPT), "the prompt textarea contains the old prompt");
+      check(!promptZh.versionSelectVisible, "the legacy prompt version picker is visible");
+      check(!promptZh.noteVisible, "the Chinese prompt dialog shows an English translation note");
+      check(
+        promptZh.noteDisplay === "none" && promptZh.noteHeight === 0,
+        `the hidden Chinese prompt note still occupies layout: ${JSON.stringify(promptZh)}`
+      );
+      await zh.page.click('[data-action="copy-prompt"]');
+      await waitForToast(zh.page, "已复制");
+      const copiedZh = await zh.page.evaluate(() => navigator.clipboard.readText());
+      check(copiedZh === CURRENT_PROMPT, "Chinese copy did not put the canonical prompt on the clipboard");
+      await zh.page.keyboard.press("Escape");
+      await zh.page.waitForFunction(() => !document.querySelector("#prompt-dialog")?.open, undefined, {
         timeout: 5000
       });
-      const prompt = await zh.page.evaluate(() => {
-        const select = document.querySelector("#prompt-version");
-        const meta = document.querySelector(".prompt__meta");
-        return {
-          value: document.querySelector("#prompt-text")?.value ?? "",
-          selectVisible: Boolean(
-            select &&
-              !select.hidden &&
-              select.getClientRects().length > 0
-          ),
-          metaVisible: Boolean(meta && !meta.hidden && meta.getClientRects().length > 0)
-        };
-      });
-      check(prompt.value === CURRENT_PROMPT, "the prompt textarea is not the current prompt");
-      check(!prompt.value.includes(OLD_PROMPT), "the prompt textarea contains the old prompt");
-      check(!prompt.selectVisible && !prompt.metaVisible, "the legacy prompt version picker is visible");
-      await zh.page.click('[data-action="copy-prompt"]');
+      const promptClosedFocus = await zh.page.evaluate(() => ({
+        tag: document.activeElement?.tagName ?? "",
+        inDialog: Boolean(document.activeElement?.closest?.("#prompt-dialog")),
+        dialogOpen: Boolean(document.querySelector("#prompt-dialog")?.open)
+      }));
+      check(
+        !promptClosedFocus.dialogOpen && !promptClosedFocus.inDialog,
+        `closing the prompt dialog left focus trapped: ${JSON.stringify(promptClosedFocus)}`
+      );
+      await noDemoWording(zh.page, "prompt dialog");
+
+      /* English prompt dialog: exact canonical match shows the faithful English
+         translation and copies exactly what is on screen. */
+      await zh.page.click('[data-lang="en"]');
       await zh.page.waitForFunction(
-        () =>
-          document.querySelector("#toast") &&
-          !document.querySelector("#toast").hidden &&
-          document.querySelector("#toast").textContent.includes("已复制"),
+        () => document.documentElement.lang === "en",
         undefined,
         { timeout: 5000 }
       );
-      const copied = await zh.page.evaluate(() => navigator.clipboard.readText());
-      check(copied === CURRENT_PROMPT, "copy did not put the current prompt on the clipboard");
-      await zh.page.keyboard.press("Escape");
-      await noDemoWording(zh.page, "prompt dialog");
-
-      /* Language changes must not change the prompt or re-expose history. */
-      await zh.page.click('[data-lang="en"]');
       await zh.page.click('a[href="#/prompt"]');
-      await zh.page.waitForFunction(() => document.querySelector("#prompt-dialog")?.open, undefined, {
+      await zh.page.waitForFunction(
+        (expected) =>
+          document.querySelector("#prompt-dialog")?.open &&
+          document.querySelector("#prompt-text")?.value === expected,
+        ENGLISH_PROMPT,
+        { timeout: 5000 }
+      );
+      const promptEn = await readPromptState(zh.page);
+      check(promptEn.value === ENGLISH_PROMPT, "English textarea is not the faithful translation");
+      check(promptEn.value !== CURRENT_PROMPT, "English textarea still shows the Chinese prompt");
+      check(!promptEn.versionSelectVisible, "language re-exposed the prompt version picker");
+      check(promptEn.noteVisible, "the English prompt dialog does not label the translation");
+      check(
+        promptEn.noteDisplay !== "none" && promptEn.noteHeight > 0,
+        `the English prompt translation note is not laid out: ${JSON.stringify(promptEn)}`
+      );
+      check(
+        /English translation for readability/i.test(promptEn.noteText) &&
+          /canonical source/i.test(promptEn.noteText),
+        `the translation label is not explicit: ${promptEn.noteText}`
+      );
+      check(
+        promptEn.describedBy === "prompt-translation-note",
+        `the translation note is not linked to the textarea: ${promptEn.describedBy}`
+      );
+      check(promptEn.noteTabIndex < 0, "the translation note unexpectedly joined the tab order");
+      await zh.page.click('[data-action="copy-prompt"]');
+      await waitForToast(zh.page, "Prompt copied.");
+      const copiedEn = await zh.page.evaluate(() => navigator.clipboard.readText());
+      check(copiedEn === ENGLISH_PROMPT, "English copy did not match the visible translation");
+      check(copiedEn !== CURRENT_PROMPT, "English copy fell back to the Chinese prompt");
+
+      /* Switching language while the dialog stays open re-renders in place. */
+      await zh.page.evaluate(async () => {
+        const i18n = await import("/web/i18n.mjs");
+        i18n.setLang("zh");
+      });
+      await zh.page.waitForFunction(
+        (expected) => document.querySelector("#prompt-text")?.value === expected,
+        CURRENT_PROMPT,
+        { timeout: 5000 }
+      );
+      const promptZhLive = await readPromptState(zh.page);
+      check(promptZhLive.value === CURRENT_PROMPT, "live switch to Chinese did not restore the canonical prompt");
+      check(!promptZhLive.noteVisible, "live switch to Chinese kept the English translation note");
+      check(
+        promptZhLive.noteDisplay === "none" && promptZhLive.noteHeight === 0,
+        `live switch to Chinese left the note in layout: ${JSON.stringify(promptZhLive)}`
+      );
+      check(
+        promptZhLive.describedBy === "",
+        "live switch to Chinese kept the translation aria-describedby"
+      );
+      await zh.page.evaluate(async () => {
+        const i18n = await import("/web/i18n.mjs");
+        i18n.setLang("en");
+      });
+      await zh.page.waitForFunction(
+        (expected) => document.querySelector("#prompt-text")?.value === expected,
+        ENGLISH_PROMPT,
+        { timeout: 5000 }
+      );
+      const promptEnLive = await readPromptState(zh.page);
+      check(promptEnLive.value === ENGLISH_PROMPT, "live switch back to English lost the translation");
+      check(promptEnLive.noteVisible, "live switch back to English lost the translation note");
+
+      /* Async clipboard rejection must fall back to selecting the visible text
+         in the open dialog, not to the hidden canonical Chinese source. */
+      await zh.page.evaluate(() => navigator.clipboard.writeText("PELIARENA_CLIP_SENTINEL"));
+      const fallbackArmed = await zh.page.evaluate(() => {
+        navigator.clipboard.writeText = () =>
+          Promise.reject(new Error("clipboard blocked for the fallback test"));
+        return navigator.clipboard.writeText.toString().includes("clipboard blocked");
+      });
+      check(fallbackArmed, "could not arm the clipboard write failure");
+      await zh.page.click('[data-action="copy-prompt"]');
+      await zh.page.waitForFunction(
+        async (expected) => {
+          try {
+            return (await navigator.clipboard.readText()) === expected;
+          } catch {
+            return false;
+          }
+        },
+        ENGLISH_PROMPT,
+        { timeout: 5000 }
+      );
+      const fallbackCopied = await zh.page.evaluate(() => navigator.clipboard.readText());
+      check(fallbackCopied === ENGLISH_PROMPT, "execCommand fallback copied the wrong text");
+      await waitForToast(zh.page, "Prompt copied.");
+      const fallbackRestored = await zh.page.evaluate(() => {
+        delete navigator.clipboard.writeText;
+        return typeof navigator.clipboard.writeText === "function";
+      });
+      check(fallbackRestored, "could not restore the clipboard writer after the fallback test");
+      await zh.page.click('#prompt-dialog [data-close-dialog]');
+      await zh.page.waitForFunction(() => !document.querySelector("#prompt-dialog")?.open, undefined, {
         timeout: 5000
       });
-      const englishPrompt = await zh.page.evaluate(() => ({
-        value: document.querySelector("#prompt-text")?.value ?? "",
-        selectVisible: (() => {
-          const select = document.querySelector("#prompt-version");
-          return Boolean(select && !select.hidden && select.getClientRects().length > 0);
-        })()
-      }));
-      check(englishPrompt.value === CURRENT_PROMPT, "language changed the real prompt");
-      check(!englishPrompt.selectVisible, "language re-exposed the prompt version picker");
-      await zh.page.keyboard.press("Escape");
+
+      /* Unknown canonical text: English must not pretend a translation exists,
+         must show the original and copy that same original. */
+      const unknownPrompt = `${CURRENT_PROMPT}（未登记改版）`;
+      const unknownMeta = JSON.parse(JSON.stringify(meta));
+      unknownMeta.versions[0].prompt = unknownPrompt;
+      const unknown = await newPage(browser, origin, {
+        clipboard: true,
+        viewport: { width: 1440, height: 900 },
+        initScript: () => localStorage.setItem("peliarena.lang", "en")
+      });
+      try {
+        await unknown.page.route(/\/api\/meta$/, (route) =>
+          route.fulfill({
+            status: 200,
+            contentType: "application/json",
+            body: JSON.stringify(unknownMeta)
+          })
+        );
+        await unknown.page.goto(`${origin}/#/prompt`, { waitUntil: "domcontentloaded" });
+        await unknown.page.waitForFunction(
+          (expected) =>
+            document.querySelector("#prompt-dialog")?.open &&
+            document.querySelector("#prompt-text")?.value === expected,
+          unknownPrompt,
+          { timeout: 20000 }
+        );
+        const promptUnknown = await readPromptState(unknown.page);
+        check(promptUnknown.value === unknownPrompt, "unknown prompt was not shown as the original text");
+        check(promptUnknown.value !== ENGLISH_PROMPT, "unknown prompt wrongly borrowed the known translation");
+        check(promptUnknown.noteVisible, "unknown prompt lacks the no-translation label");
+        check(
+          /No English translation is available/i.test(promptUnknown.noteText) &&
+            /original text is shown and copied unchanged/i.test(promptUnknown.noteText),
+          `unknown prompt label is not explicit: ${promptUnknown.noteText}`
+        );
+        check(
+          promptUnknown.describedBy === "prompt-translation-note",
+          "unknown prompt label is not linked to the textarea"
+        );
+        await unknown.page.evaluate(() => navigator.clipboard.writeText("PELIARENA_CLIP_SENTINEL"));
+        await unknown.page.click('[data-action="copy-prompt"]');
+        await waitForToast(unknown.page, "Prompt copied.");
+        const copiedUnknown = await unknown.page.evaluate(() => navigator.clipboard.readText());
+        check(copiedUnknown === unknownPrompt, "unknown prompt copy did not use the displayed original");
+        check(copiedUnknown !== ENGLISH_PROMPT, "unknown prompt copy invented the known translation");
+        const serverMeta = await httpClient(origin).json("/api/meta");
+        check(
+          serverMeta.versions[0].prompt === CURRENT_PROMPT,
+          "the intercepted page changed the server's canonical prompt"
+        );
+        await noDemoWording(unknown.page, "unknown prompt dialog");
+      } finally {
+        await unknown.context.close();
+      }
+
+      /* An unknown English canonical prompt in the Chinese UI must say it is
+         showing the original, not pass it off as a Chinese translation. */
+      const unknownEnglishPrompt =
+        "Draw a pelican riding a bicycle with no background or extra scenery.";
+      const unknownZhMeta = JSON.parse(JSON.stringify(meta));
+      unknownZhMeta.versions[0].prompt = unknownEnglishPrompt;
+      const unknownZh = await newPage(browser, origin, {
+        clipboard: true,
+        viewport: { width: 1440, height: 900 },
+        initScript: () => localStorage.setItem("peliarena.lang", "zh")
+      });
+      try {
+        await unknownZh.page.route(/\/api\/meta$/, (route) =>
+          route.fulfill({
+            status: 200,
+            contentType: "application/json",
+            body: JSON.stringify(unknownZhMeta)
+          })
+        );
+        await unknownZh.page.goto(`${origin}/#/prompt`, { waitUntil: "domcontentloaded" });
+        await unknownZh.page.waitForFunction(
+          (expected) =>
+            document.querySelector("#prompt-dialog")?.open &&
+            document.querySelector("#prompt-text")?.value === expected,
+          unknownEnglishPrompt,
+          { timeout: 20000 }
+        );
+        const promptUnknownZh = await readPromptState(unknownZh.page);
+        check(
+          promptUnknownZh.value === unknownEnglishPrompt,
+          "the Chinese UI did not show the unknown English original"
+        );
+        check(
+          promptUnknownZh.noteVisible &&
+            promptUnknownZh.noteDisplay !== "none" &&
+            promptUnknownZh.noteHeight > 0 &&
+            promptUnknownZh.noteText.includes("当前显示原始提示词") &&
+            !/No English translation/i.test(promptUnknownZh.noteText),
+          `the Chinese UI did not mark the raw original: ${JSON.stringify(promptUnknownZh)}`
+        );
+        check(
+          promptUnknownZh.describedBy === "prompt-translation-note",
+          "the Chinese raw-original label is not linked to the textarea"
+        );
+        check(promptUnknownZh.noteTabIndex < 0, "the Chinese raw-original label joined the tab order");
+        await unknownZh.page.evaluate(() =>
+          navigator.clipboard.writeText("PELIARENA_CLIP_SENTINEL")
+        );
+        await unknownZh.page.click('[data-action="copy-prompt"]');
+        await waitForToast(unknownZh.page, "提示词已复制");
+        const copiedUnknownZh = await unknownZh.page.evaluate(() => navigator.clipboard.readText());
+        check(
+          copiedUnknownZh === unknownEnglishPrompt,
+          "the Chinese UI copied something other than the displayed raw original"
+        );
+        check(
+          copiedUnknownZh !== ENGLISH_PROMPT,
+          "the Chinese UI copied the known English translation for an unknown prompt"
+        );
+        await noDemoWording(unknownZh.page, "Chinese unknown prompt dialog");
+      } finally {
+        await unknownZh.context.close();
+      }
+
       await zh.page.click('[data-lang="zh"]');
       await zh.page.waitForFunction(
         () => document.querySelector(".tagline__text")?.textContent?.trim() === "你来选，哪个 AI 更会画？",
@@ -730,6 +1061,41 @@ async function main() {
       const detailSrc = await zh.page.locator("#entry-art").getAttribute("src");
       check(detailSrc.includes("artrev=feedback-v17"), `detail art src lacks artrev: ${detailSrc}`);
       await zh.page.keyboard.press("Escape");
+
+      /* The generated English ranking artwork says "Pelican Leaderboard"; the
+         alt text and hidden fallback text must match it exactly. */
+      await zh.page.click('[data-lang="en"]');
+      await zh.page.waitForFunction(
+        () => {
+          const image = document.querySelector("#leaderboard-title img");
+          const text = document.querySelector("#leaderboard-title .art-title__text");
+          return (
+            image?.getAttribute("alt") === "Pelican Leaderboard" &&
+            text?.textContent.trim() === "Pelican Leaderboard"
+          );
+        },
+        undefined,
+        { timeout: 5000 }
+      );
+      const boardTitleEn = await zh.page.evaluate(() => ({
+        alt: document.querySelector("#leaderboard-title img")?.getAttribute("alt") ?? "",
+        text:
+          document.querySelector("#leaderboard-title .art-title__text")?.textContent?.trim() ?? ""
+      }));
+      check(
+        boardTitleEn.alt === "Pelican Leaderboard" && boardTitleEn.text === "Pelican Leaderboard",
+        `English leaderboard title/alt is wrong: ${JSON.stringify(boardTitleEn)}`
+      );
+      await zh.page.click('[data-lang="zh"]');
+      await zh.page.waitForFunction(
+        () => {
+          const image = document.querySelector("#leaderboard-title img");
+          const text = document.querySelector("#leaderboard-title .art-title__text");
+          return image?.getAttribute("alt") === "鹈鹕榜单" && text?.textContent.trim() === "鹈鹕榜单";
+        },
+        undefined,
+        { timeout: 5000 }
+      );
       await noDemoWording(zh.page, "leaderboard");
     } finally {
       await zh.context.close();
@@ -1060,19 +1426,28 @@ async function main() {
       }
     });
     try {
-      async function readShare(token, snapshot) {
+      async function readShare(token, snapshot, lang = "zh") {
         const page = shareContext.page;
-        await page.evaluate(() => {
-          window.__shareDraws = [];
-        }).catch(() => {});
         await page.goto(`${origin}/#/share/${token}`, { waitUntil: "domcontentloaded" });
+        await page.waitForFunction(
+          () => document.querySelector("#app")?.dataset.view === "share",
+          undefined,
+          { timeout: 10000 }
+        );
+        const loadedLang = await page.evaluate(() =>
+          document.documentElement.lang === "en" ? "en" : "zh"
+        );
+        if (loadedLang !== lang) {
+          await page.click(`[data-lang="${lang}"]`);
+        }
         await page.waitForFunction(
           (expected) => {
             const image = document.querySelector("#share-preview");
             const button = document.querySelector('[data-action="download-share"]');
             return (
               image instanceof HTMLImageElement &&
-              image.dataset.token === expected &&
+              image.dataset.token === expected.token &&
+              image.dataset.lang === expected.lang &&
               image.src.startsWith("data:image/png;base64,") &&
               image.complete &&
               image.naturalWidth === 900 &&
@@ -1081,7 +1456,7 @@ async function main() {
               !button.disabled
             );
           },
-          token,
+          { token, lang },
           { timeout: 30000 }
         );
         return page.evaluate((expected) => {
@@ -1107,52 +1482,71 @@ async function main() {
             hourCycle: "h23"
           }).format(new Date(expected.statsAt));
           const draws = window.__shareDraws ?? [];
+          const metaNode = document.querySelector("#share-meta");
+          const metaRect = metaNode?.getBoundingClientRect();
           return {
+            lang: expected.lang,
             token: document.querySelector("#share-preview")?.dataset.token ?? "",
             natural: [
               document.querySelector("#share-preview")?.naturalWidth ?? 0,
               document.querySelector("#share-preview")?.naturalHeight ?? 0
             ],
-            meta: document.querySelector("#share-meta")?.textContent ?? "",
+            meta: metaNode?.textContent ?? "",
+            metaVisible: Boolean(metaNode && metaNode.getClientRects().length > 0),
+            metaBottom: metaRect?.bottom ?? null,
             viewText: document.querySelector("#view-share")?.innerText ?? "",
+            shareTitleAlt:
+              document.querySelector('[data-i18n-alt="share.titleDesktop"]')?.getAttribute("alt") ?? "",
             draws: draws.map((draw) => draw.text),
             drawDetails: draws,
             expectedStats: { day, time, stamp: `${day} ${time}` },
+            rankToken:
+              expected.lang === "en"
+                ? `Rank at stats: ${expected.siteRank}`
+                : `第 ${expected.siteRank} 名`,
             qrPixels,
             body: document.body.innerText
           };
-        }, snapshot);
+        }, { ...snapshot, lang });
       }
 
       function assertShareFacts(card, snapshot, label) {
         const { day, time, stamp } = card.expectedStats;
+        check(card.metaVisible, `${label} share page has no visible statistics line`);
         check(
           card.meta.includes(stamp) && card.meta.includes("UTC+8"),
           `${label} share meta lacks the full stats time: ${card.meta}`
         );
         check(
-          card.meta.split(day).length - 1 === 1 && card.meta.split(time).length - 1 === 1,
+          countOccurrences(card.meta, stamp) === 1 &&
+            countOccurrences(card.meta, day) === 1 &&
+            countOccurrences(card.meta, time) === 1,
           `${label} share meta repeats or misses the stats time: ${card.meta}`
         );
         check(
-          card.viewText.split(day).length - 1 === 1 &&
-            card.viewText.split(time).length - 1 === 1,
-          `${label} share page DOM repeats or misses the stats time: ${card.viewText}`
+          countOccurrences(card.viewText, stamp) === 1 &&
+            countOccurrences(card.viewText, day) === 1 &&
+            countOccurrences(card.viewText, time) === 1,
+          `${label} share page DOM repeats or misses one full stats time: ${card.viewText}`
+        );
+        check(
+          card.meta.includes(card.rankToken),
+          `${label} share meta lacks the snapshot rank (${snapshot.siteRank}): ${card.meta}`
+        );
+        check(
+          countOccurrences(card.meta, card.rankToken) === 1 &&
+            countOccurrences(card.viewText, card.rankToken) === 1,
+          `${label} share page repeats or misses the snapshot rank: ${card.viewText}`
         );
         check(
           !card.viewText.includes(snapshot.version.id) &&
-            !/提示词|Prompt|版本|生成于|Snapshot created|rank|第\s*\d+\s*名/i.test(card.viewText),
-          `${label} share page DOM still exposes version/rank/created wording`
+            !/提示词|Prompt|版本|生成于|Snapshot created/i.test(card.viewText),
+          `${label} share page DOM still exposes version/created wording`
         );
         check(
           !card.meta.includes(snapshot.version.id) &&
-            !/提示词|Prompt|版本|生成于|Snapshot created|rank|第\s*\d+\s*名/i.test(card.meta),
-          `${label} share meta still exposes version/rank/created wording: ${card.meta}`
-        );
-        check(
-          card.draws.filter((text) => text === day).length === 1 &&
-            card.draws.filter((text) => text === time).length === 1,
-          `${label} share card does not draw exactly one full stats time: ${card.draws.join(" | ")}`
+            !/提示词|Prompt|版本|生成于|Snapshot created/i.test(card.meta),
+          `${label} share meta still exposes version/created wording: ${card.meta}`
         );
         check(
           !card.draws.some(
@@ -1160,14 +1554,51 @@ async function main() {
           ),
           `${label} share card still draws the prompt version`
         );
+        /* v1.9 moves rank/statsAt from the image to the page. The C-owned
+           share-browser test checks that the PNG omits them; this test keeps
+           the image facts that survive the new design. */
         check(
-          card.draws.includes(String(snapshot.roundWins)) &&
-            card.draws.includes(String(snapshot.siteRank)),
-          `${label} share card lost its wins/rank values`
+          card.draws.includes(String(snapshot.roundWins)),
+          `${label} share card lost its round wins`
         );
+        if (card.lang === "en") {
+          check(
+            card.shareTitleAlt === "Show this one to your friends!",
+            `${label} English share title alt is "${card.shareTitleAlt}"`
+          );
+        }
       }
 
-      const oldCard = await readShare(oldToken, { ...oldSnapshot, lang: "zh" });
+      async function assertShareOneScreen(page, label) {
+        const layouts = [];
+        for (const [width, height] of DESKTOP_VIEWPORTS) {
+          await page.setViewportSize({ width, height });
+          await page.waitForTimeout(80);
+          const layout = await page.evaluate(() => {
+            const root = document.documentElement;
+            const meta = document.querySelector("#share-meta");
+            const rect = meta?.getBoundingClientRect();
+            return {
+              viewport: [innerWidth, innerHeight],
+              scrollHeight: root.scrollHeight,
+              bodyScrollHeight: document.body.scrollHeight,
+              metaVisible: Boolean(meta && meta.getClientRects().length > 0),
+              metaBottom: rect?.bottom ?? null
+            };
+          });
+          layouts.push(layout);
+          check(
+            layout.metaVisible &&
+              layout.scrollHeight <= height + 1 &&
+              layout.metaBottom !== null &&
+              layout.metaBottom <= height + 1,
+            `${label} share page does not fit ${width}x${height}: ${JSON.stringify(layout)}`
+          );
+        }
+        return layouts;
+      }
+
+      const oldCard = await readShare(oldToken, oldSnapshot, "zh");
       check(oldCard.natural[0] === 900 && oldCard.natural[1] === 1260, "legacy share preview is not a real 900x1260 PNG");
       check(oldCard.qrPixels > 100, "legacy share QR canvas is blank");
       check(oldCard.draws.includes("GPT-4.1"), `legacy share did not draw the alias: ${oldCard.draws.join(" | ")}`);
@@ -1175,13 +1606,26 @@ async function main() {
       assertShareFacts(oldCard, oldSnapshot, "legacy");
       await noDemoWording(shareContext.page, "legacy share");
 
-      const newCard = await readShare(newToken, { ...newShare, lang: "zh" });
+      const newCard = await readShare(newToken, newShare, "zh");
       check(newCard.natural[0] === 900 && newCard.natural[1] === 1260, "new share preview is not a real 900x1260 PNG");
       check(newCard.qrPixels > 100, "new share QR canvas is blank");
       check(newCard.draws.includes("GPT-4.1"), `new share did not draw GPT-4.1: ${newCard.draws.join(" | ")}`);
       check(!newCard.draws.some((text) => /Demo\s+Sample/i.test(text)), "new share draws a legacy name");
       assertShareFacts(newCard, newShare, "current");
       await noDemoWording(shareContext.page, "new share");
+
+      /* Language switching re-renders the same immutable snapshot and the page
+         keeps the rank/time from that snapshot, not from the UI language. */
+      const newCardEn = await readShare(newToken, newShare, "en");
+      check(newCardEn.natural[0] === 900 && newCardEn.natural[1] === 1260, "English share preview is not 900x1260");
+      check(newCardEn.qrPixels > 100, "English share QR canvas is blank");
+      assertShareFacts(newCardEn, newShare, "current-en");
+      check(
+        newCardEn.meta.startsWith("Rank at stats: ") && newCardEn.meta.includes("Statistics time:"),
+        `English share meta is not fully localized: ${newCardEn.meta}`
+      );
+      const shareLayouts = await assertShareOneScreen(shareContext.page, "English");
+      await noDemoWording(shareContext.page, "English share");
       assertArtRevision(shareContext.artRequests, "share PNG");
       evidence.shares = {
         artRequests: shareContext.artRequests,
@@ -1192,6 +1636,7 @@ async function main() {
           natural: oldCard.natural,
           qrPixels: oldCard.qrPixels,
           meta: oldCard.meta,
+          rankToken: oldCard.rankToken,
           stats: oldCard.expectedStats,
           jsonHash: oldHash
         },
@@ -1201,11 +1646,158 @@ async function main() {
           natural: newCard.natural,
           qrPixels: newCard.qrPixels,
           meta: newCard.meta,
+          rankToken: newCard.rankToken,
           stats: newCard.expectedStats
+        },
+        currentEn: {
+          meta: newCardEn.meta,
+          rankToken: newCardEn.rankToken,
+          titleAlt: newCardEn.shareTitleAlt,
+          layouts: shareLayouts
         }
       };
     } finally {
       await shareContext.context.close();
+    }
+
+
+    /* ------------------------------------------------------------------ */
+    /* 6a. Share fetch failure: no invented rank/time, explicit retry, and   */
+    /*     a real recovery that publishes the same snapshot's facts.        */
+    /* ------------------------------------------------------------------ */
+    let failShare = true;
+    const shareFailContext = await newPage(browser, origin, {
+      viewport: { width: 1280, height: 720 }
+    });
+    try {
+      const page = shareFailContext.page;
+      await page.route(new RegExp(`/api/shares/${newToken}$`), async (route) => {
+        if (failShare) {
+          await route.abort();
+          return;
+        }
+        await route.continue();
+      });
+      await page.goto(`${origin}/#/share/${newToken}`, { waitUntil: "domcontentloaded" });
+      await page.waitForFunction(
+        () => {
+          const error = document.querySelector("#share-error");
+          const retry = document.querySelector("#share-error-retry");
+          return (
+            error instanceof HTMLElement &&
+            !error.hidden &&
+            retry instanceof HTMLElement &&
+            !retry.hidden
+          );
+        },
+        undefined,
+        { timeout: 15000 }
+      );
+      const failed = await page.evaluate(() => ({
+        meta: document.querySelector("#share-meta")?.textContent ?? "",
+        error: document.querySelector("#share-error-text")?.textContent ?? "",
+        previewHidden: document.querySelector("#share-preview")?.hidden ?? true,
+        qrHidden: document.querySelector("#share-qr-box")?.hidden ?? true,
+        retryVisible: !document.querySelector("#share-error-retry")?.hidden
+      }));
+      check(failed.retryVisible, "a failed share fetch offered no retry");
+      check(failed.previewHidden && failed.qrHidden, "a failed share fetch left stale preview/QR visible");
+      check(
+        failed.meta.includes("这份分享暂时无法读取") &&
+          !failed.meta.includes(String(newShare.siteRank)),
+        `a failed share fetch invented snapshot facts: ${failed.meta}`
+      );
+      check(
+        failed.error.includes("这份分享暂时无法读取"),
+        `the share failure text is not explicit: ${failed.error}`
+      );
+
+      await page.click('[data-lang="en"]');
+      await page.waitForFunction(
+        () =>
+          document.querySelector("#share-meta")?.textContent.includes("cannot be read") &&
+          document.querySelector("#share-error-text")?.textContent.includes("cannot be read"),
+        undefined,
+        { timeout: 5000 }
+      );
+      const englishFailed = await page.evaluate(() => ({
+        meta: document.querySelector("#share-meta")?.textContent ?? "",
+        error: document.querySelector("#share-error-text")?.textContent ?? "",
+        retryVisible: !document.querySelector("#share-error-retry")?.hidden
+      }));
+      check(englishFailed.retryVisible, "the English share failure lost its retry");
+      check(
+        !englishFailed.meta.includes(String(newShare.siteRank)),
+        `the English share failure invented a rank: ${englishFailed.meta}`
+      );
+
+      failShare = false;
+      await page.click("#share-error-retry");
+      await page.waitForFunction(
+        (expected) => {
+          const image = document.querySelector("#share-preview");
+          const button = document.querySelector('[data-action="download-share"]');
+          return (
+            image instanceof HTMLImageElement &&
+            image.dataset.token === expected &&
+            image.dataset.lang === "en" &&
+            image.complete &&
+            image.naturalWidth === 900 &&
+            image.naturalHeight === 1260 &&
+            button instanceof HTMLButtonElement &&
+            !button.disabled
+          );
+        },
+        newToken,
+        { timeout: 30000 }
+      );
+      const recovered = await page.evaluate(
+        ({ rankToken }) => ({
+          meta: document.querySelector("#share-meta")?.textContent ?? "",
+          rankToken,
+          errorHidden: document.querySelector("#share-error")?.hidden ?? false,
+          qrVisible: !document.querySelector("#share-qr-box")?.hidden,
+          qrPixels: (() => {
+            const qr = document.querySelector("#share-qr");
+            if (!(qr instanceof HTMLCanvasElement)) return 0;
+            const data = qr.getContext("2d")?.getImageData(0, 0, qr.width, qr.height).data ?? [];
+            let count = 0;
+            for (let index = 0; index < data.length; index += 4) {
+              if (data[index] !== 255 || data[index + 1] !== 255 || data[index + 2] !== 255) count += 1;
+            }
+            return count;
+          })()
+        }),
+        { rankToken: `Rank at stats: ${newShare.siteRank}` }
+      );
+      const expectedRecovered = await page.evaluate((statsAt) => {
+        const locale = "en-GB";
+        const day = new Intl.DateTimeFormat(locale, {
+          timeZone: "Asia/Shanghai",
+          year: "numeric",
+          month: "2-digit",
+          day: "2-digit"
+        }).format(new Date(statsAt));
+        const time = new Intl.DateTimeFormat(locale, {
+          timeZone: "Asia/Shanghai",
+          hour: "2-digit",
+          minute: "2-digit",
+          hourCycle: "h23"
+        }).format(new Date(statsAt));
+        return `${day} ${time}`;
+      }, newShare.statsAt);
+      check(recovered.errorHidden, "the share failure did not clear after a real retry");
+      check(recovered.qrVisible && recovered.qrPixels > 100, "the recovered share has no visible QR");
+      check(
+        recovered.meta.includes(recovered.rankToken) &&
+          recovered.meta.includes(expectedRecovered) &&
+          recovered.meta.includes("UTC+8"),
+        `the recovered share meta is wrong: ${recovered.meta}`
+      );
+      await noDemoWording(page, "share fetch failure");
+      evidence.shareFetchFailure = { failed, englishFailed, recovered };
+    } finally {
+      await shareFailContext.context.close();
     }
 
 

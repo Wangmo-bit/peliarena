@@ -1,8 +1,17 @@
-/* Small dependency-free bilingual dictionary. Prompt text is data, not UI copy,
-   and is never translated here. */
+/* Small dependency-free bilingual dictionary. The prompt itself is data from
+   /api/meta and stays untouched. The one English translation below is keyed by
+   the exact canonical Chinese prompt; any other prompt is shown untranslated. */
 
 export const LANGUAGES = ["zh", "en"];
 const STORAGE_KEY = "peliarena.lang";
+
+/* Canonical Chinese prompt -> faithful English rendering. The key must match
+   the full original string byte for byte: a version id or prefix match is not
+   enough to reuse a translation on an unknown, changed prompt. */
+export const PROMPT_TRANSLATIONS = Object.freeze({
+  "请生成一个自包含的 SVG 动画：一只鹈鹕正在骑自行车。背景透明，不绘制额外场景。鹈鹕与自行车完整可见，并包含车轮转动和踩踏动作。动画需在 SVG 内实现，可用原生 SVG 或 CSS 动画，并尊重 prefers-reduced-motion；不得引用外部图片或资源。":
+    "Create a self-contained SVG animation of a pelican riding a bicycle. Use a transparent background and do not draw any additional scenery. Show the entire pelican and bicycle, and include rotating wheels and a pedaling motion. Implement the animation within the SVG using native SVG or CSS animation, and respect prefers-reduced-motion. Do not reference external images or resources."
+});
 
 const messages = {
   zh: {
@@ -117,7 +126,8 @@ const messages = {
     "share.qrTitle": "扫码打开同一张卡片",
     "share.qrHint": "二维码指向当前站的分享快照。",
     "share.home": "回到首页",
-    "share.meta": "统计时间：{statsAt}（UTC+8）",
+    "share.meta": "统计时名次：第 {rank} 名 · 统计时间：{statsAt}（UTC+8）",
+    "share.rankNotRecorded": "—",
     "share.loading": "正在读取分享快照…",
     "share.preparing": "正在准备分享图…",
     "share.unavailable": "这份分享暂时无法读取。",
@@ -128,9 +138,9 @@ const messages = {
     "share.fontFailed": "手写字体没有加载完成，请重试当前快照。",
     "share.artFailed": "擂主作品图没有加载完成，请重试当前快照。",
     "share.retryPrepare": "重试生成",
-    "share.cardTitle": "我选中的骑行之王",
-    "share.cardTitleLine1": "我选中的",
-    "share.cardTitleLine2": "骑行之王",
+    "share.cardTitle": "我的擂主",
+    "share.cardTitleLine1": "我的",
+    "share.cardTitleLine2": "擂主",
     "share.cardTagline": "骑出想象，抽出惊喜！",
     "share.roundWins": "本轮战绩",
     "share.siteRank": "统计时名次",
@@ -149,6 +159,9 @@ const messages = {
     "prompt.tip": "全站使用同一份提示词。",
     "prompt.demoNote": "",
     "prompt.liveNote": "作品按目录记录的版本与元数据展示。",
+    "prompt.translationNote": "",
+    "prompt.untranslatedNote": "",
+    "prompt.originalNote": "当前显示原始提示词。",
     "prompt.copy": "复制提示词",
     "prompt.copied": "提示词已复制。",
     "prompt.copyFailed": "复制失败，请手动选择提示词。",
@@ -300,7 +313,7 @@ const messages = {
     "battle.noSession": "There is no battle in progress. Start from the home page.",
     "result.documentTitle": "Result · Peliarena",
     "result.badge": "Round complete",
-    "result.title": "Your final champion, revealed!",
+    "result.title": "Champion revealed!",
     "result.body": "Champion: {name}.",
     "result.unavailable": "This round's result cannot be read right now.",
     "result.picked": "{votes} picks later, this is the one still standing.",
@@ -327,7 +340,7 @@ const messages = {
     "version.option": "Prompt v{version}",
     "leaderboard.documentTitle": "Leaderboard · Peliarena",
     "leaderboard.eyebrow": "Judge the work, not the name",
-    "leaderboard.title": "Pelican leaderboard",
+    "leaderboard.title": "Pelican Leaderboard",
     "leaderboard.sub": "Every pick counts.",
     "leaderboard.version": "Prompt version",
     "leaderboard.rank": "Rank",
@@ -352,9 +365,9 @@ const messages = {
     "leaderboard.artAlt": "Artwork thumbnail: {name}",
     "share.documentTitle": "Share · Peliarena",
     "share.eyebrow": "Take the pick with you",
-    "share.title": "Take your pick with you.",
+    "share.title": "Show this one to your friends!",
     "share.sub": "Save the image and post it wherever you like.",
-    "share.titleDesktop": "You have to show a friend.",
+    "share.titleDesktop": "Show this one to your friends!",
     "share.previewA11y": "Share card preview",
     "share.lead": "This card freezes the champion, the actual round wins and the site rank at statistics time.",
     "share.download": "Download share image",
@@ -363,7 +376,8 @@ const messages = {
     "share.qrTitle": "Scan to open the same card",
     "share.qrHint": "The QR code points to this site's immutable share snapshot.",
     "share.home": "Back home",
-    "share.meta": "Statistics time: {statsAt} (UTC+8)",
+    "share.meta": "Rank at stats: {rank} · Statistics time: {statsAt} (UTC+8)",
+    "share.rankNotRecorded": "—",
     "share.loading": "Reading the share snapshot…",
     "share.preparing": "Preparing the share image…",
     "share.unavailable": "This share cannot be read right now.",
@@ -374,9 +388,9 @@ const messages = {
     "share.fontFailed": "The hand-drawn font has not loaded. Please retry this snapshot.",
     "share.artFailed": "The champion artwork has not loaded. Please retry this snapshot.",
     "share.retryPrepare": "Retry image",
-    "share.cardTitle": "MY RIDE KING",
-    "share.cardTitleLine1": "MY PICK",
-    "share.cardTitleLine2": "RIDE KING",
+    "share.cardTitle": "MY CHAMPION",
+    "share.cardTitleLine1": "MY",
+    "share.cardTitleLine2": "CHAMPION",
     "share.cardTagline": "RIDE / DRAW / PLAY!",
     "share.roundWins": "ROUND WINS",
     "share.siteRank": "RANK AT STATS",
@@ -395,6 +409,9 @@ const messages = {
     "prompt.tip": "The whole site uses the same prompt.",
     "prompt.demoNote": "",
     "prompt.liveNote": "Works show the versions and metadata recorded in the catalogue.",
+    "prompt.translationNote": "English translation for readability. The original prompt is the canonical source.",
+    "prompt.untranslatedNote": "No English translation is available for this prompt version. The original text is shown and copied unchanged.",
+    "prompt.originalNote": "Showing the original prompt.",
     "prompt.copy": "Copy prompt",
     "prompt.copied": "Prompt copied.",
     "prompt.copyFailed": "Copy failed. Please select the prompt manually.",
@@ -522,6 +539,19 @@ export function t(key, values = {}, lang = current) {
   if (Array.isArray(value)) return value;
   if (typeof value !== "string") return key;
   return format(value, values);
+}
+
+/* Resolve what the prompt panel shows in one language. Chinese always gets the
+   canonical data untouched. English only gets a translation when the whole
+   canonical string is an exact key; otherwise the original is shown and the UI
+   explicitly says no translation exists. */
+export function translatePrompt(prompt, lang = current) {
+  const canonical = typeof prompt === "string" ? prompt : "";
+  const hasTranslation = Object.prototype.hasOwnProperty.call(PROMPT_TRANSLATIONS, canonical);
+  if (normalise(lang) === "en" && hasTranslation) {
+    return { text: PROMPT_TRANSLATIONS[canonical], translated: true, hasTranslation };
+  }
+  return { text: canonical, translated: false, hasTranslation };
 }
 
 function readStoredLang() {
