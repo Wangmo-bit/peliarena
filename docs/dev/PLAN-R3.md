@@ -1,4 +1,4 @@
-# Peliarena 第三轮执行蓝图 v1.10
+# Peliarena 第三轮执行蓝图 v1.11
 
 状态：用户已确认F-035–F-040方案，2026-10-30明确选中分享图方案2（骑行票券）并授权Lead调配agent。此蓝图只冻结第三轮；未被明确覆盖的既有PLAN v1.8规则继续有效。禁止公网、Hub/DSH或无许可重启DSH。
 
@@ -25,18 +25,18 @@
 | 图片 | 图中文字（逐字） | DOM/i18n/alt唯一真相源 |
 |---|---|---|
 | `title-en-v19.webp` | `Pelican Battle` | `home.titleEn` |
-| `ranking-title-en-v19.webp` | `Pelican leaderboard` | `leaderboard.title` |
+| `ranking-title-en-v19.webp` | `Pelican Leaderboard` | `leaderboard.title` 英文 |
 | `result-title-en-v19.webp` | `Champion revealed!` | `result.title` 英文 |
 | `share-title-en-v19.webp` | `Show this one to your friends!` | `share.title` 与 `share.titleDesktop` 英文 |
 | `card-title-en-v19.webp` | `MY CHAMPION` | `share.cardTitle` 英文 |
 | `card-title-zh-v19.webp` | `我的擂主` | `share.cardTitle` 中文 |
 
-A必须在真实缩放尺寸人工校读图字；B让相应key逐字匹配；自动化断言各key和视觉图的alt一致，真实H1/H2可访问名称只暴露一份而非重复。图像请求失败必须有对应可读文字退路。`share.cardTitleLine1/2`仅旧兼容key不再决定新图卡标题。给新增静态资产使用新文件名防缓存；原有`artrev=feedback-v17`对`/api/art`及entry原作保持不变。
+A必须在真实缩放尺寸人工校读图字；B将英文`leaderboard.title`改为`Pelican Leaderboard`、`result.title`改为`Champion revealed!`、`share.title`及`share.titleDesktop`均改为`Show this one to your friends!`，与图片逐字匹配。英文桌面及手机分享标题复用同一张英文标题图，均有可读文字回退；中文桌面/手机原标题不变。自动化断言各key和视觉图的alt一致，真实H1/H2可访问名称只暴露一份而非重复。图像请求失败必须有对应可读文字退路。`share.cardTitleLine1/2`仅旧兼容key不再决定新图卡标题。给新增静态资产使用新文件名防缓存；原有`artrev=feedback-v17`对`/api/art`及entry原作保持不变。
 
 - A（视觉UI）仅`web/index.html`, `web/styles/{components,pages,tokens}.css`, `web/assets/hand/`下**新**`title-en-v19.webp`, `share-title-en-v19.webp`, `ranking-title-en-v19.webp`, `result-title-en-v19.webp`, `feedback-4-v19.webp`, `feedback-bulb-v19.webp`，另增`card-title-zh-v19.webp`与`card-title-en-v19.webp`两个独立透明票券标题（源文件`.qa/r3-generated/card-title-zh.png` SHA-256 `75210c37847f8a286518afede4c3c4edae3cf9cd595c4735e0469d7f073c423a`、`card-title-en.png` SHA-256 `63e69dddbcc33c1f5d961061a6c5a982abd866ccea390fa9d4f6fbb892e7b60f`），及`web/assets/LICENSES.md`, `test/css.test.mjs`，以及`test/r2-layout-browser.js`或新建`test/r3-visual-browser.js`用于可执行真实浏览器/轮廓验证。不要动app/i18n/share或data/server。现有PNG/字标/插画保留，新增静态文件名防缓存。
 - B（行为文案）仅`web/app.mjs`, `web/i18n.mjs`, `test/feedback-browser.js`。负责本节1的安全翻译+复制/未知回退、英文标题copy与图字一致、页面share meta同时提供`rank`及完整时间、图卡可复用`share.cardTitle`=`我的擂主`/`MY CHAMPION`及现有`share.roundWins`等key；保留异步防串图、原始JSON、QR和故障分支，不碰HTML/CSS/share.mjs。
 - C（分享Canvas）仅`web/share.mjs`, `test/share-browser.js`，依所选票券视觉实现动态绘制；与B约定沿用`share.cardTitle`和`share.roundWins` keys，不自己改i18n。保留二维码真实可解、Blob下载一致、慢图/字体失败可重试、并发/离页无幽灵与旧快照安全负例，测试应按用户新批准的图片字段契约替换，不能单纯删断言。不能依赖A/B未合入的工作树，可用测试stub；合流后再真实验收。
-- **旧断言合同迁移归属**：B替换`test/feedback-browser.js`中要求英文显示/复制中文canonical的断言：中文显示复制原文、英文显示复制忠实译文、未知原文展示复制原文并标无译文；将禁止分享页面出现rank的旧断言反转为快照rank及完整日期/时间/UTC+8各一次。C替换`test/share-browser.js`中禁止页面rank、要求PNG画rank/日期时间的旧断言：页面应显示真实rank+一次完整时间，PNG不得画rank/日期时间/版本；保留全部竞态、重试、原图像素和旧快照负例，不得仅删除以获绿灯。A更新锁死`outline-offset:-6px`的静态旧断言，并归属实际视觉轮廓浏览器测试。
+- **旧断言合同迁移归属**：B替换`test/feedback-browser.js`中要求英文显示/复制中文canonical的断言：中文显示复制原文、英文显示复制忠实译文、未知原文展示复制原文并标无译文；将禁止分享页面出现rank的旧断言反转为快照rank及完整日期/时间/UTC+8各一次，并撤销该文件要求图卡draws必须含rank/date/time的旧断言（该负向契约由C独立精确检查，保留真实胜场和原图验证）。C替换`test/share-browser.js`中禁止页面rank、要求PNG画rank/日期时间的旧断言：页面应显示真实rank+一次完整时间，PNG不得画rank/日期时间/版本；保留全部竞态、重试、原图像素和旧快照负例，不得仅删除以获绿灯。A更新锁死`outline-offset:-6px`的静态旧断言，并归属实际视觉轮廓浏览器测试。
 - **弹窗图像失败/边缘合同**：两个票券标题图片加载失败时，C须转换成`ShareRenderError('art',...)`，使用现有`share.artFailed`可见提示和真实重试按钮；不允许静默空标题或假成功。A测试四弹窗左右边及顶部中点真实像素，验证从遮罩到唯一边线再到纸面无额外外侧纸色带；断言纸面轮廓位置与边线重合，并结合截图人工复核。CSS computed只是补充，不可独立判通过。桌面六视口测试 `scrollWidth≤innerWidth`, `scrollHeight≤innerHeight` 与页脚/操作底边可见，同时核字号与触区不可缩小，手机可滚动。
 - **其他源数据边界**：未知canonical prompt若非中文，中文界面也原样展示/复制并标注为原文，不伪造中文译文；非法statsAt沿用现有失败提示/重试路径，不能构造替代时间。英文提供已知原文的忠实译文，所有真实模型统一输入只认记录的canonical源。
 - 各自worktree分支实现、提交且自测，Lead在新整合worktree合入；不得碰18766、用户SQLite、DSH，所有browser test用隔离DB/port0。
