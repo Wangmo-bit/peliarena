@@ -13,7 +13,13 @@ import {
   getShare
 } from "./api.mjs";
 import { BattleController } from "./game.mjs";
-import { blobToDataUrl, createShareCard, formatStatsAt, ShareRenderError } from "./share.mjs";
+import {
+  blobToDataUrl,
+  createShareCard,
+  displayChampionName,
+  formatStatsAt,
+  ShareRenderError
+} from "./share.mjs";
 import { applyAudioConfig, initAudio, refreshAudioCopy } from "./audio.mjs";
 import {
   $,
@@ -963,6 +969,9 @@ function releaseShareOutput() {
   if (sharePreview instanceof HTMLImageElement) {
     sharePreview.hidden = true;
     sharePreview.removeAttribute("src");
+    /* Loading and failure keep the generic alt; only a published PNG names the
+       model and wins. */
+    sharePreview.alt = t("share.previewA11y", {}, getLang());
     delete sharePreview.dataset.token;
     delete sharePreview.dataset.lang;
   }
@@ -1021,6 +1030,24 @@ function sharePageMeta(snapshot, lang) {
   );
 }
 
+/* The PNG preview is the only share card a screen reader can inspect, so name
+   the same display model name and round wins the card draws. Unknown/invalid
+   snapshot fields fall back to the generic preview label rather than inventing
+   a name or number. */
+function sharePreviewAlt(snapshot, lang) {
+  const name = displayChampionName(snapshot?.champion?.name, { mode: snapshot?.mode });
+  const wins = snapshot?.roundWins;
+  if (
+    typeof name !== "string" ||
+    name.trim() === "" ||
+    !Number.isInteger(wins) ||
+    wins < 0
+  ) {
+    return t("share.previewA11y", {}, lang);
+  }
+  return t("share.previewSummary", { name, wins: String(wins) }, lang);
+}
+
 function publishShare(result, anchor) {
   const pageMeta = sharePageMeta(anchor.snapshot, anchor.lang);
   if (state.shareOutput?.url) URL.revokeObjectURL(state.shareOutput.url);
@@ -1034,7 +1061,7 @@ function publishShare(result, anchor) {
   };
   if (sharePreview instanceof HTMLImageElement) {
     sharePreview.src = anchor.previewUrl;
-    sharePreview.alt = t("share.previewA11y", {}, anchor.lang);
+    sharePreview.alt = sharePreviewAlt(anchor.snapshot, anchor.lang);
     sharePreview.dataset.token = anchor.token;
     sharePreview.dataset.lang = anchor.lang;
     sharePreview.hidden = false;
