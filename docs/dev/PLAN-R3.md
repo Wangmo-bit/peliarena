@@ -1,4 +1,4 @@
-# Peliarena 第三轮执行蓝图 v1.11
+# Peliarena 第三轮执行蓝图 v1.12
 
 状态：用户已确认F-035–F-040方案，2026-10-30明确选中分享图方案2（骑行票券）并授权Lead调配agent。此蓝图只冻结第三轮；未被明确覆盖的既有PLAN v1.8规则继续有效。禁止公网、Hub/DSH或无许可重启DSH。
 
@@ -25,13 +25,13 @@
 | 图片 | 图中文字（逐字） | DOM/i18n/alt唯一真相源 |
 |---|---|---|
 | `title-en-v19.webp` | `Pelican Battle` | `home.titleEn` |
-| `ranking-title-en-v19.webp` | `Pelican Leaderboard` | `leaderboard.title` 英文 |
+| `ranking-title-en-v19.webp` | `Pelican leaderboard` | `leaderboard.title` 英文 |
 | `result-title-en-v19.webp` | `Champion revealed!` | `result.title` 英文 |
 | `share-title-en-v19.webp` | `Show this one to your friends!` | `share.title` 与 `share.titleDesktop` 英文 |
 | `card-title-en-v19.webp` | `MY CHAMPION` | `share.cardTitle` 英文 |
 | `card-title-zh-v19.webp` | `我的擂主` | `share.cardTitle` 中文 |
 
-A必须在真实缩放尺寸人工校读图字；B将英文`leaderboard.title`改为`Pelican Leaderboard`、`result.title`改为`Champion revealed!`、`share.title`及`share.titleDesktop`均改为`Show this one to your friends!`，与图片逐字匹配。英文桌面及手机分享标题复用同一张英文标题图，均有可读文字回退；中文桌面/手机原标题不变。自动化断言各key和视觉图的alt一致，真实H1/H2可访问名称只暴露一份而非重复。图像请求失败必须有对应可读文字退路。`share.cardTitleLine1/2`仅旧兼容key不再决定新图卡标题。给新增静态资产使用新文件名防缓存；原有`artrev=feedback-v17`对`/api/art`及entry原作保持不变。
+A必须在真实缩放尺寸人工校读图字；B将英文`leaderboard.title`改为`Pelican leaderboard`、`result.title`改为`Champion revealed!`、`share.title`及`share.titleDesktop`均改为`Show this one to your friends!`，与图片逐字匹配。英文桌面及手机分享标题复用同一张英文标题图，均有可读文字回退；中文桌面/手机原标题不变。自动化断言各key和视觉图的alt一致，真实H1/H2可访问名称只暴露一份而非重复。图像请求失败必须有对应可读文字退路。`share.cardTitleLine1/2`仅旧兼容key不再决定新图卡标题。给新增静态资产使用新文件名防缓存；原有`artrev=feedback-v17`对`/api/art`及entry原作保持不变。
 
 - A（视觉UI）仅`web/index.html`, `web/styles/{components,pages,tokens}.css`, `web/assets/hand/`下**新**`title-en-v19.webp`, `share-title-en-v19.webp`, `ranking-title-en-v19.webp`, `result-title-en-v19.webp`, `feedback-4-v19.webp`, `feedback-bulb-v19.webp`，另增`card-title-zh-v19.webp`与`card-title-en-v19.webp`两个独立透明票券标题（源文件`.qa/r3-generated/card-title-zh.png` SHA-256 `75210c37847f8a286518afede4c3c4edae3cf9cd595c4735e0469d7f073c423a`、`card-title-en.png` SHA-256 `63e69dddbcc33c1f5d961061a6c5a982abd866ccea390fa9d4f6fbb892e7b60f`），及`web/assets/LICENSES.md`, `test/css.test.mjs`，以及`test/r2-layout-browser.js`或新建`test/r3-visual-browser.js`用于可执行真实浏览器/轮廓验证。不要动app/i18n/share或data/server。现有PNG/字标/插画保留，新增静态文件名防缓存。
 - B（行为文案）仅`web/app.mjs`, `web/i18n.mjs`, `test/feedback-browser.js`。负责本节1的安全翻译+复制/未知回退、英文标题copy与图字一致、页面share meta同时提供`rank`及完整时间、图卡可复用`share.cardTitle`=`我的擂主`/`MY CHAMPION`及现有`share.roundWins`等key；保留异步防串图、原始JSON、QR和故障分支，不碰HTML/CSS/share.mjs。
