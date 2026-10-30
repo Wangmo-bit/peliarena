@@ -292,6 +292,8 @@ async function readPromptState(page) {
       value: textarea?.value ?? "",
       noteText: note?.textContent ?? "",
       noteVisible: Boolean(note && !note.hidden && note.getClientRects().length > 0),
+      noteDisplay: note ? getComputedStyle(note).display : "",
+      noteHeight: note ? note.getBoundingClientRect().height : 0,
       noteTabIndex: note?.tabIndex ?? null,
       describedBy: textarea?.getAttribute("aria-describedby") ?? "",
       versionSelectVisible: Boolean(
@@ -735,6 +737,10 @@ async function main() {
       check(!promptZh.value.includes(OLD_PROMPT), "the prompt textarea contains the old prompt");
       check(!promptZh.versionSelectVisible, "the legacy prompt version picker is visible");
       check(!promptZh.noteVisible, "the Chinese prompt dialog shows an English translation note");
+      check(
+        promptZh.noteDisplay === "none" && promptZh.noteHeight === 0,
+        `the hidden Chinese prompt note still occupies layout: ${JSON.stringify(promptZh)}`
+      );
       await zh.page.click('[data-action="copy-prompt"]');
       await waitForToast(zh.page, "已复制");
       const copiedZh = await zh.page.evaluate(() => navigator.clipboard.readText());
@@ -776,6 +782,10 @@ async function main() {
       check(!promptEn.versionSelectVisible, "language re-exposed the prompt version picker");
       check(promptEn.noteVisible, "the English prompt dialog does not label the translation");
       check(
+        promptEn.noteDisplay !== "none" && promptEn.noteHeight > 0,
+        `the English prompt translation note is not laid out: ${JSON.stringify(promptEn)}`
+      );
+      check(
         /English translation for readability/i.test(promptEn.noteText) &&
           /canonical source/i.test(promptEn.noteText),
         `the translation label is not explicit: ${promptEn.noteText}`
@@ -804,6 +814,10 @@ async function main() {
       const promptZhLive = await readPromptState(zh.page);
       check(promptZhLive.value === CURRENT_PROMPT, "live switch to Chinese did not restore the canonical prompt");
       check(!promptZhLive.noteVisible, "live switch to Chinese kept the English translation note");
+      check(
+        promptZhLive.noteDisplay === "none" && promptZhLive.noteHeight === 0,
+        `live switch to Chinese left the note in layout: ${JSON.stringify(promptZhLive)}`
+      );
       check(
         promptZhLive.describedBy === "",
         "live switch to Chinese kept the translation aria-describedby"
@@ -944,9 +958,11 @@ async function main() {
         );
         check(
           promptUnknownZh.noteVisible &&
+            promptUnknownZh.noteDisplay !== "none" &&
+            promptUnknownZh.noteHeight > 0 &&
             promptUnknownZh.noteText.includes("当前显示原始提示词") &&
             !/No English translation/i.test(promptUnknownZh.noteText),
-          `the Chinese UI did not mark the raw original: ${promptUnknownZh.noteText}`
+          `the Chinese UI did not mark the raw original: ${JSON.stringify(promptUnknownZh)}`
         );
         check(
           promptUnknownZh.describedBy === "prompt-translation-note",
