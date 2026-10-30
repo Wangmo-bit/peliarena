@@ -35,12 +35,14 @@
  *   (alt rendered in a non-collapsed box) and screenshots are saved.
  * - the two ticket-title WebPs are transparent lettering files only.
  *
- * Screenshots go to /tmp/peliarena-r3-visual-shots (never the repo).
+ * Screenshots go to a fresh mkdtemp directory under /tmp per run
+ * (prefix `peliarena-r3-visual-shots-`), which is kept for independent review;
+ * the script never removes a pre-existing fixed screenshot directory and never
+ * writes into the repo.
  */
 
 import path from "node:path";
 import { lstat, mkdtemp, readFile, realpath, rm } from "node:fs/promises";
-import { mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { execFileSync } from "node:child_process";
@@ -50,7 +52,7 @@ import { openStore } from "../server/store.mjs";
 import { t } from "../web/i18n.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const SHOTS = "/tmp/peliarena-r3-visual-shots";
+let SHOTS = "";
 const TEMP_PREFIX = "peliarena-r3-visual-";
 const VIEWPORT_TOLERANCE = 1;
 const DESKTOP = [
@@ -1156,8 +1158,11 @@ async function runTransparentLogoCheck(browser, origin) {
 }
 
 async function main() {
-  await removeVerifiedTempDir(SHOTS);
-  mkdirSync(SHOTS, { recursive: true });
+  /* Every run gets its own evidence directory. It is never the fixed
+     /tmp/peliarena-r3-visual-shots directory and is deliberately left in place
+     so the Lead can inspect it; only the verified temporary DB directory is
+     removed at the end. */
+  SHOTS = await mkdtemp(path.join(tmpdir(), "peliarena-r3-visual-shots-"));
   const tempDir = await mkdtemp(path.join(tmpdir(), TEMP_PREFIX));
   const storeFile = path.join(tempDir, "r3-visual.sqlite");
   const catalogModule = await import("../server/catalog.mjs");
