@@ -97,12 +97,13 @@ lettering, the pelican head and the three yellow dashes. The original
 
 ### v1.9 generated English page titles and fourth-rule icons
 
-These eleven files are production derivations of image-tool artwork generated
-for this project on 2026-10-30 from the user's approved references. The
-generating model/service and prompt are not recorded in the supplied files, so
-no specific model claim is made. The source PNGs stay outside this repo in
-`/srv/data/projects/pelican-battle/.qa/r3-generated/`; only the cropped,
-optimised WebP files below are shipped. Licence status: AI-generated
+These eight files are production derivations of artwork generated with the
+Codex image tool for this project on 2026-10-30 from the user's approved
+references. The effective image model was not recorded alongside the supplied
+PNGs, so no specific model claim is inferred here; the original prompts remain
+traceable in the session and blueprint records. The source PNGs stay outside
+this repo in `/srv/data/projects/pelican-battle/.qa/r3-generated/`; only the
+cropped, optimised WebP files below are shipped. Licence status: AI-generated
 project-owned artwork for the internal preview. No third-party licence and
 **no CC0 claim** is made.
 
