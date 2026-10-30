@@ -532,6 +532,7 @@ function promptNoteNode() {
     note.id = PROMPT_NOTE_ID;
     note.className = "prompt__meta prompt__translation-note";
     note.hidden = true;
+    note.style.display = "none";
     promptText.after(note);
   }
   return note instanceof HTMLElement ? note : null;
@@ -559,6 +560,9 @@ function renderPrompt() {
   if (note) {
     note.textContent = noteText;
     note.hidden = !noteText;
+    /* .prompt__meta sets display:flex in a later stylesheet than [hidden];
+       keep the empty note genuinely out of the Chinese dialog layout. */
+    note.style.display = noteText ? "" : "none";
   }
   if (note && (translationNote || originalNote)) {
     promptText.setAttribute("aria-describedby", note.id);
