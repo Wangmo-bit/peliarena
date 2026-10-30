@@ -563,6 +563,11 @@ async function main() {
       t("share.titleDesktop", {}, "zh") === "这只，必须让朋友看看。",
     "frozen Chinese title copy changed"
   );
+  check(
+    t("leaderboard.title", {}, "en") === "Pelican Leaderboard" &&
+      t("leaderboard.title", {}, "zh") === "鹈鹕榜单",
+    "leaderboard title copy drifted from its generated artwork"
+  );
 
   const legacyCatalog = makeLegacyCatalog(base);
   const currentCatalog = makeCurrentCatalog(base, CURRENT_PROMPT);
@@ -1056,6 +1061,41 @@ async function main() {
       const detailSrc = await zh.page.locator("#entry-art").getAttribute("src");
       check(detailSrc.includes("artrev=feedback-v17"), `detail art src lacks artrev: ${detailSrc}`);
       await zh.page.keyboard.press("Escape");
+
+      /* The generated English ranking artwork says "Pelican Leaderboard"; the
+         alt text and hidden fallback text must match it exactly. */
+      await zh.page.click('[data-lang="en"]');
+      await zh.page.waitForFunction(
+        () => {
+          const image = document.querySelector("#leaderboard-title img");
+          const text = document.querySelector("#leaderboard-title .art-title__text");
+          return (
+            image?.getAttribute("alt") === "Pelican Leaderboard" &&
+            text?.textContent.trim() === "Pelican Leaderboard"
+          );
+        },
+        undefined,
+        { timeout: 5000 }
+      );
+      const boardTitleEn = await zh.page.evaluate(() => ({
+        alt: document.querySelector("#leaderboard-title img")?.getAttribute("alt") ?? "",
+        text:
+          document.querySelector("#leaderboard-title .art-title__text")?.textContent?.trim() ?? ""
+      }));
+      check(
+        boardTitleEn.alt === "Pelican Leaderboard" && boardTitleEn.text === "Pelican Leaderboard",
+        `English leaderboard title/alt is wrong: ${JSON.stringify(boardTitleEn)}`
+      );
+      await zh.page.click('[data-lang="zh"]');
+      await zh.page.waitForFunction(
+        () => {
+          const image = document.querySelector("#leaderboard-title img");
+          const text = document.querySelector("#leaderboard-title .art-title__text");
+          return image?.getAttribute("alt") === "鹈鹕榜单" && text?.textContent.trim() === "鹈鹕榜单";
+        },
+        undefined,
+        { timeout: 5000 }
+      );
       await noDemoWording(zh.page, "leaderboard");
     } finally {
       await zh.context.close();

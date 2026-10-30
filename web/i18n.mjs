@@ -340,7 +340,7 @@ const messages = {
     "version.option": "Prompt v{version}",
     "leaderboard.documentTitle": "Leaderboard · Peliarena",
     "leaderboard.eyebrow": "Judge the work, not the name",
-    "leaderboard.title": "Pelican leaderboard",
+    "leaderboard.title": "Pelican Leaderboard",
     "leaderboard.sub": "Every pick counts.",
     "leaderboard.version": "Prompt version",
     "leaderboard.rank": "Rank",
