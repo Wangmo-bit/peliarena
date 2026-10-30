@@ -35,6 +35,24 @@ async page => {
   const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
   const hex = (bytes) =>
     [...new Uint8Array(bytes)].map((value) => value.toString(16).padStart(2, "0")).join("");
+  const statsFor = (iso, lang = "zh") => {
+    const date = new Date(iso);
+    if (Number.isNaN(date.getTime())) throw new Error(`invalid statsAt: ${iso}`);
+    const locale = lang === "en" ? "en-GB" : "zh-CN";
+    const day = new Intl.DateTimeFormat(locale, {
+      timeZone: "Asia/Shanghai",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit"
+    }).format(date);
+    const time = new Intl.DateTimeFormat(locale, {
+      timeZone: "Asia/Shanghai",
+      hour: "2-digit",
+      minute: "2-digit",
+      hourCycle: "h23"
+    }).format(date);
+    return { day, time, stamp: `${day} ${time}` };
+  };
 
   const base = new URL(page.url());
   const origin = base.origin;
@@ -374,7 +392,8 @@ async page => {
       siteRank: shareData.siteRank,
       artPath: new URL(shareData.champion.artUrl, origin).pathname,
       titlePath: titlePaths[lang],
-      brandPath
+      brandPath,
+      expectedStats: statsFor(shareData.statsAt, lang)
     };
   }
 
@@ -549,12 +568,19 @@ async page => {
   const HAND_FONT = /Ma Shan Zheng|Peliarena Hand Retry/;
   const RANK_FIELD = /(?:统计时名次|Rank at stats)[^0-9]*(?:第\s*)?(\d+)/i;
 
-  function assertShareMeta(card, label) {
-    const expected = card.expected;
-    const { day, time, stamp } = card.expectedStats;
-    const meta = card.meta;
-    const pageText = card.viewText;
-    check(card.currentMatched, `${label} published data URL did not match its own canvas render`);
+  async function readMetaState(target) {
+    return target.evaluate(() => ({
+      meta: document.querySelector("#share-meta")?.textContent ?? "",
+      viewText: document.querySelector("#view-share")?.innerText ?? "",
+      pendingHidden: document.querySelector("#share-pending")?.hidden ?? false,
+      previewHidden: document.querySelector("#share-preview")?.hidden ?? true,
+      errorHidden: document.querySelector("#share-error")?.hidden ?? false,
+      downloadDisabled: Boolean(document.querySelector('[data-action="download-share"]')?.disabled)
+    }));
+  }
+
+  function assertMetaContent(meta, pageText, expected, label) {
+    const { day, time, stamp } = expected.expectedStats;
     check(
       meta.includes(stamp) && meta.includes("UTC+8"),
       `${label} page meta lacks the full stats date/time/timezone: ${meta}`
@@ -567,7 +593,7 @@ async page => {
       pageText.split(day).length - 1 === 1 && pageText.split(time).length - 1 === 1,
       `${label} page DOM repeats or misses the stats time: ${pageText}`
     );
-    /* v1.9 inversion: the page (not the PNG) must show the real site rank from
+    /* v1.10 inversion: the page (not the PNG) must show the real site rank from
        the same immutable snapshot, once, plus the one full UTC+8 stats time. */
     const rankMatch = meta.match(RANK_FIELD);
     const pageRankMatch = pageText.match(RANK_FIELD);
@@ -599,6 +625,17 @@ async page => {
       !/提示词|Prompt|版本|Snapshot created/i.test(meta),
       `${label} meta still exposes prompt version wording: ${meta}`
     );
+  }
+
+  function assertShareMeta(card, label) {
+    check(card.currentMatched, `${label} published data URL did not match its own canvas render`);
+    assertMetaContent(card.meta, card.viewText, card.expected, label);
+  }
+
+  async function assertSnapshotMeta(target, expected, label) {
+    const state = await readMetaState(target);
+    assertMetaContent(state.meta, state.viewText, expected, label);
+    return state;
   }
 
   function fontSize(draw) {
@@ -1072,6 +1109,10 @@ async page => {
     check(early.toastHidden, "no toast may appear while resources are still loading");
     check(early.draws === 0, `canvas text was drawn before fonts/title/artwork loaded: ${early.draws}`);
     check(early.blobs === 0, `a PNG was encoded before fonts/title/artwork completed: ${early.blobs}`);
+    /* The snapshot fetch already succeeded; slow fonts/title/artwork must not
+       replace the same snapshot's page rank + full UTC+8 time with a loading
+       string, and must not erase it. */
+    await assertSnapshotMeta(g, cardExpectations(one), "slow one-win preparing");
 
     let earlyDownload = false;
     const earlyDownloadPromise = g
@@ -1379,6 +1420,70 @@ async page => {
       `guest console errors: ${guestErrors.join(" | ").slice(0, 300)}`
     );
 
+    /* Snapshot fetch states are separate from material states: while a new
+       snapshot is still being fetched the old meta must not survive, and a
+       failed fetch must not leave stale rank/time from the previous card. */
+    const fetchGuest = await newContext({
+      acceptDownloads: true,
+      viewport: { width: 1440, height: 900 },
+      locale: "zh-CN"
+    });
+    await installShareProbe(fetchGuest);
+    await addStaticAssets(fetchGuest);
+    const fgp = await fetchGuest.newPage();
+    let fetchPosts = 0;
+    fgp.on("request", (request) => {
+      if (request.method() === "POST" && request.url().endsWith("/api/shares")) fetchPosts += 1;
+    });
+    await fgp.goto(`${origin}/#/share/${one.token}`, { waitUntil: "domcontentloaded" });
+    await waitForCard(fgp, one.token, "fetch-state one card");
+    const oneMetaState = await assertSnapshotMeta(
+      fgp,
+      cardExpectations(one),
+      "one snapshot meta"
+    );
+    await fgp.route(
+      (url) => url.pathname === `/api/shares/${seven.token}`,
+      async (route) => {
+        await sleep(1500);
+        await route.continue();
+      }
+    );
+    await fgp.evaluate((token) => {
+      location.hash = `#/share/${token}`;
+    }, seven.token);
+    await sleep(300);
+    const loadingNext = await readMetaState(fgp);
+    check(
+      loadingNext.meta !== oneMetaState.meta && !RANK_FIELD.test(loadingNext.meta),
+      `a new snapshot fetch kept the old rank/time meta: ${loadingNext.meta}`
+    );
+    check(
+      loadingNext.previewHidden && loadingNext.downloadDisabled && loadingNext.errorHidden,
+      "a new snapshot fetch published/locked the wrong state"
+    );
+    await waitForCard(fgp, seven.token, "slow fetch seven card");
+    const sevenMetaState = await assertSnapshotMeta(
+      fgp,
+      cardExpectations(seven),
+      "seven snapshot meta after slow fetch"
+    );
+    await fgp.evaluate(() => {
+      location.hash = "#/share/not-a-real-token";
+    });
+    await waitForShareError(fgp);
+    const failedFetch = await readMetaState(fgp);
+    check(
+      failedFetch.meta !== sevenMetaState.meta && !RANK_FIELD.test(failedFetch.meta),
+      `a failed snapshot fetch kept the previous rank/time meta: ${failedFetch.meta}`
+    );
+    check(failedFetch.meta.trim().length > 0, "a failed snapshot fetch left meta empty without a real error");
+    check(
+      failedFetch.previewHidden && failedFetch.downloadDisabled && !failedFetch.errorHidden,
+      "a failed snapshot fetch left a preview/download available"
+    );
+    check(fetchPosts === 0, "reading/fetch states created a new share");
+
     // Explicit font failure + retry on the same snapshot, with no new share and
     // no changed snapshot facts.
     const fontGuest = await newContext({
@@ -1401,12 +1506,14 @@ async page => {
       downloadDisabled: Boolean(document.querySelector('[data-action="download-share"]')?.disabled),
       previewHidden: Boolean(document.querySelector("#share-preview")?.hidden),
       retryHidden: Boolean(document.querySelector("#share-error-retry")?.hidden),
-      meta: document.querySelector("#share-meta")?.textContent ?? ""
+      meta: document.querySelector("#share-meta")?.textContent ?? "",
+      viewText: document.querySelector("#view-share")?.innerText ?? ""
     }));
     check(fontFailure.text.includes("字体"), `font failure text is not explicit: ${fontFailure.text}`);
     check(fontFailure.downloadDisabled, "download must stay disabled after a font failure");
     check(fontFailure.previewHidden, "a font failure must not publish a partial image");
     check(!fontFailure.retryHidden, "a font failure must offer a retry for this snapshot");
+    assertMetaContent(fontFailure.meta, fontFailure.viewText, cardExpectations(one), "font failure");
     await fp.unroute("**/*.woff2");
     await fp.click("#share-error-retry");
     await waitForCard(fp, one.token, "font retry card");
@@ -1436,7 +1543,9 @@ async page => {
     const artFailure = await ap.evaluate(() => ({
       text: document.querySelector("#share-error-text")?.textContent ?? "",
       previewHidden: Boolean(document.querySelector("#share-preview")?.hidden),
-      downloadDisabled: Boolean(document.querySelector('[data-action="download-share"]')?.disabled)
+      downloadDisabled: Boolean(document.querySelector('[data-action="download-share"]')?.disabled),
+      meta: document.querySelector("#share-meta")?.textContent ?? "",
+      viewText: document.querySelector("#view-share")?.innerText ?? ""
     }));
     check(
       /(?:作品图|素材|分享图)/.test(artFailure.text) && /(?:加载|失败|重试)/.test(artFailure.text),
@@ -1444,6 +1553,7 @@ async page => {
     );
     check(artFailure.previewHidden, "an artwork failure must not publish a placeholder card");
     check(artFailure.downloadDisabled, "download must stay disabled after an artwork failure");
+    assertMetaContent(artFailure.meta, artFailure.viewText, cardExpectations(one), "art failure");
     await ap.unroute(/\/api\/art\//);
     await ap.click("#share-error-retry");
     await waitForCard(ap, one.token, "art retry card");
@@ -1478,7 +1588,9 @@ async page => {
       text: document.querySelector("#share-error-text")?.textContent ?? "",
       previewHidden: Boolean(document.querySelector("#share-preview")?.hidden),
       downloadDisabled: Boolean(document.querySelector('[data-action="download-share"]')?.disabled),
-      retryHidden: Boolean(document.querySelector("#share-error-retry")?.hidden)
+      retryHidden: Boolean(document.querySelector("#share-error-retry")?.hidden),
+      meta: document.querySelector("#share-meta")?.textContent ?? "",
+      viewText: document.querySelector("#view-share")?.innerText ?? ""
     }));
     check(
       /(?:作品图|素材|分享图)/.test(titleFailure.text) && /(?:加载|失败|重试)/.test(titleFailure.text),
@@ -1487,6 +1599,7 @@ async page => {
     check(titleFailure.previewHidden, "a title-image failure must not publish a partial card");
     check(titleFailure.downloadDisabled, "download must stay disabled after a title-image failure");
     check(!titleFailure.retryHidden, "a title-image failure must offer the real retry");
+    assertMetaContent(titleFailure.meta, titleFailure.viewText, cardExpectations(one), "title failure");
     failTitle = false;
     await tp.click("#share-error-retry");
     await waitForCard(tp, one.token, "title retry card");
@@ -1519,7 +1632,9 @@ async page => {
       text: document.querySelector("#share-error-text")?.textContent ?? "",
       previewHidden: Boolean(document.querySelector("#share-preview")?.hidden),
       downloadDisabled: Boolean(document.querySelector('[data-action="download-share"]')?.disabled),
-      retryHidden: Boolean(document.querySelector("#share-error-retry")?.hidden)
+      retryHidden: Boolean(document.querySelector("#share-error-retry")?.hidden),
+      meta: document.querySelector("#share-meta")?.textContent ?? "",
+      viewText: document.querySelector("#view-share")?.innerText ?? ""
     }));
     check(
       /(?:作品图|素材|分享图)/.test(brandFailure.text) && /(?:加载|失败|重试)/.test(brandFailure.text),
@@ -1528,6 +1643,7 @@ async page => {
     check(brandFailure.previewHidden, "a brand-logo failure must not publish a partial card");
     check(brandFailure.downloadDisabled, "download must stay disabled after a brand-logo failure");
     check(!brandFailure.retryHidden, "a brand-logo failure must offer the real retry");
+    assertMetaContent(brandFailure.meta, brandFailure.viewText, cardExpectations(one), "brand failure");
     failBrand = false;
     await bp.click("#share-error-retry");
     await waitForCard(bp, one.token, "brand retry card");
@@ -1562,6 +1678,7 @@ async page => {
     check(slowTitleEarly.pendingVisible, "a slow title image hid the real pending state");
     check(slowTitleEarly.previewHidden, "a slow title image published a partial preview");
     check(slowTitleEarly.errorHidden, "a slow title image showed an error before timing out");
+    await assertSnapshotMeta(stp, cardExpectations(one), "slow title preparing");
     const slowTitleStart = Date.now();
     await waitForCard(stp, one.token, "slow title card");
     const slowTitleElapsed = Date.now() - slowTitleStart;
@@ -1772,6 +1889,13 @@ async page => {
         token: brandRetry.token,
         brandPath: brandRetry.brandDraws[0]?.path ?? null,
         posts: brandPosts
+      },
+      snapshotFetch: {
+        oneMeta: oneMetaState.meta,
+        loadingNext,
+        sevenMeta: sevenMetaState.meta,
+        failedFetch,
+        posts: fetchPosts
       },
       slowTitle: {
         early: slowTitleEarly,
