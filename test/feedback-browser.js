@@ -553,9 +553,9 @@ async function main() {
     "share.cardTitle copy drifted"
   );
   check(
-    typeof t("share.roundWins", {}, "zh") === "string" &&
-      typeof t("share.roundWins", {}, "en") === "string",
-    "share.roundWins was removed"
+    t("share.roundWins", {}, "zh") === "本轮胜场" &&
+      t("share.roundWins", {}, "en") === "ROUND WINS",
+    "share.roundWins copy drifted"
   );
   check(
     t("result.title", {}, "zh") === "你的最终擂主，揭晓！" &&
