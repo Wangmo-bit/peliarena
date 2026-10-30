@@ -564,7 +564,7 @@ async function main() {
     "frozen Chinese title copy changed"
   );
   check(
-    t("leaderboard.title", {}, "en") === "Pelican Leaderboard" &&
+    t("leaderboard.title", {}, "en") === "Pelican leaderboard" &&
       t("leaderboard.title", {}, "zh") === "鹈鹕榜单",
     "leaderboard title copy drifted from its generated artwork"
   );
@@ -1062,7 +1062,7 @@ async function main() {
       check(detailSrc.includes("artrev=feedback-v17"), `detail art src lacks artrev: ${detailSrc}`);
       await zh.page.keyboard.press("Escape");
 
-      /* The generated English ranking artwork says "Pelican Leaderboard"; the
+      /* The generated English ranking artwork says "Pelican leaderboard"; the
          alt text and hidden fallback text must match it exactly. */
       await zh.page.click('[data-lang="en"]');
       await zh.page.waitForFunction(
@@ -1070,8 +1070,8 @@ async function main() {
           const image = document.querySelector("#leaderboard-title img");
           const text = document.querySelector("#leaderboard-title .art-title__text");
           return (
-            image?.getAttribute("alt") === "Pelican Leaderboard" &&
-            text?.textContent.trim() === "Pelican Leaderboard"
+            image?.getAttribute("alt") === "Pelican leaderboard" &&
+            text?.textContent.trim() === "Pelican leaderboard"
           );
         },
         undefined,
@@ -1083,7 +1083,7 @@ async function main() {
           document.querySelector("#leaderboard-title .art-title__text")?.textContent?.trim() ?? ""
       }));
       check(
-        boardTitleEn.alt === "Pelican Leaderboard" && boardTitleEn.text === "Pelican Leaderboard",
+        boardTitleEn.alt === "Pelican leaderboard" && boardTitleEn.text === "Pelican leaderboard",
         `English leaderboard title/alt is wrong: ${JSON.stringify(boardTitleEn)}`
       );
       await zh.page.click('[data-lang="zh"]');
