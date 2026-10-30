@@ -1466,13 +1466,20 @@ function bindEvents() {
     if (state.route?.name === "leaderboard" && state.leaderboardData) renderLeaderboard();
     if (state.route?.name === "prompt" && promptDialog?.open) renderPrompt();
     if (entryDialog?.open && state.entryData) renderEntryDetail(state.entryData);
-    if (state.route?.name === "share" && state.shareSnapshot) {
-      startShareRender({
-        token: state.shareToken,
-        snapshot: state.shareSnapshot,
-        seq: state.shareSeq,
-        lang: getLang()
-      });
+    if (state.route?.name === "share") {
+      if (state.shareSnapshot) {
+        startShareRender({
+          token: state.shareToken,
+          snapshot: state.shareSnapshot,
+          seq: state.shareSeq,
+          lang: getLang()
+        });
+      } else if (state.shareFailure) {
+        /* A fetch failure has no snapshot to re-render; refresh its message. */
+        setShareFailure({ ...state.shareFailure });
+      } else if (shareMeta) {
+        shareMeta.textContent = t("share.loading");
+      }
     }
     if (state.route?.name === "loading" && state.loading) setQuip(state.loading);
     if (state.loadingError) {

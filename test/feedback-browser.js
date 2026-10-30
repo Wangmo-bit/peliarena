@@ -527,6 +527,11 @@ async function main() {
     !nearMatch.translated && nearMatch.text === `${CURRENT_PROMPT}（改版）`,
     "a changed prompt incorrectly reused the canonical translation"
   );
+  const paddedMatch = translatePrompt(`${CURRENT_PROMPT}\n`, "en");
+  check(
+    !paddedMatch.translated && paddedMatch.text === `${CURRENT_PROMPT}\n`,
+    "a whitespace-padded prompt incorrectly reused the canonical translation"
+  );
   check(
     translatePrompt(CURRENT_PROMPT, "zh").text === CURRENT_PROMPT,
     "the Chinese prompt is not passed through unchanged"
@@ -1534,6 +1539,146 @@ async function main() {
       };
     } finally {
       await shareContext.context.close();
+    }
+
+
+    /* ------------------------------------------------------------------ */
+    /* 6a. Share fetch failure: no invented rank/time, explicit retry, and   */
+    /*     a real recovery that publishes the same snapshot's facts.        */
+    /* ------------------------------------------------------------------ */
+    let failShare = true;
+    const shareFailContext = await newPage(browser, origin, {
+      viewport: { width: 1280, height: 720 }
+    });
+    try {
+      const page = shareFailContext.page;
+      await page.route(new RegExp(`/api/shares/${newToken}$`), async (route) => {
+        if (failShare) {
+          await route.abort();
+          return;
+        }
+        await route.continue();
+      });
+      await page.goto(`${origin}/#/share/${newToken}`, { waitUntil: "domcontentloaded" });
+      await page.waitForFunction(
+        () => {
+          const error = document.querySelector("#share-error");
+          const retry = document.querySelector("#share-error-retry");
+          return (
+            error instanceof HTMLElement &&
+            !error.hidden &&
+            retry instanceof HTMLElement &&
+            !retry.hidden
+          );
+        },
+        undefined,
+        { timeout: 15000 }
+      );
+      const failed = await page.evaluate(() => ({
+        meta: document.querySelector("#share-meta")?.textContent ?? "",
+        error: document.querySelector("#share-error-text")?.textContent ?? "",
+        previewHidden: document.querySelector("#share-preview")?.hidden ?? true,
+        qrHidden: document.querySelector("#share-qr-box")?.hidden ?? true,
+        retryVisible: !document.querySelector("#share-error-retry")?.hidden
+      }));
+      check(failed.retryVisible, "a failed share fetch offered no retry");
+      check(failed.previewHidden && failed.qrHidden, "a failed share fetch left stale preview/QR visible");
+      check(
+        failed.meta.includes("这份分享暂时无法读取") &&
+          !failed.meta.includes(String(newShare.siteRank)),
+        `a failed share fetch invented snapshot facts: ${failed.meta}`
+      );
+      check(
+        failed.error.includes("这份分享暂时无法读取"),
+        `the share failure text is not explicit: ${failed.error}`
+      );
+
+      await page.click('[data-lang="en"]');
+      await page.waitForFunction(
+        () =>
+          document.querySelector("#share-meta")?.textContent.includes("cannot be read") &&
+          document.querySelector("#share-error-text")?.textContent.includes("cannot be read"),
+        undefined,
+        { timeout: 5000 }
+      );
+      const englishFailed = await page.evaluate(() => ({
+        meta: document.querySelector("#share-meta")?.textContent ?? "",
+        error: document.querySelector("#share-error-text")?.textContent ?? "",
+        retryVisible: !document.querySelector("#share-error-retry")?.hidden
+      }));
+      check(englishFailed.retryVisible, "the English share failure lost its retry");
+      check(
+        !englishFailed.meta.includes(String(newShare.siteRank)),
+        `the English share failure invented a rank: ${englishFailed.meta}`
+      );
+
+      failShare = false;
+      await page.click("#share-error-retry");
+      await page.waitForFunction(
+        (expected) => {
+          const image = document.querySelector("#share-preview");
+          const button = document.querySelector('[data-action="download-share"]');
+          return (
+            image instanceof HTMLImageElement &&
+            image.dataset.token === expected &&
+            image.dataset.lang === "en" &&
+            image.complete &&
+            image.naturalWidth === 900 &&
+            image.naturalHeight === 1260 &&
+            button instanceof HTMLButtonElement &&
+            !button.disabled
+          );
+        },
+        newToken,
+        { timeout: 30000 }
+      );
+      const recovered = await page.evaluate(
+        ({ rankToken }) => ({
+          meta: document.querySelector("#share-meta")?.textContent ?? "",
+          rankToken,
+          errorHidden: document.querySelector("#share-error")?.hidden ?? false,
+          qrVisible: !document.querySelector("#share-qr-box")?.hidden,
+          qrPixels: (() => {
+            const qr = document.querySelector("#share-qr");
+            if (!(qr instanceof HTMLCanvasElement)) return 0;
+            const data = qr.getContext("2d")?.getImageData(0, 0, qr.width, qr.height).data ?? [];
+            let count = 0;
+            for (let index = 0; index < data.length; index += 4) {
+              if (data[index] !== 255 || data[index + 1] !== 255 || data[index + 2] !== 255) count += 1;
+            }
+            return count;
+          })()
+        }),
+        { rankToken: `Rank at stats: ${newShare.siteRank}` }
+      );
+      const expectedRecovered = await page.evaluate((statsAt) => {
+        const locale = "en-GB";
+        const day = new Intl.DateTimeFormat(locale, {
+          timeZone: "Asia/Shanghai",
+          year: "numeric",
+          month: "2-digit",
+          day: "2-digit"
+        }).format(new Date(statsAt));
+        const time = new Intl.DateTimeFormat(locale, {
+          timeZone: "Asia/Shanghai",
+          hour: "2-digit",
+          minute: "2-digit",
+          hourCycle: "h23"
+        }).format(new Date(statsAt));
+        return `${day} ${time}`;
+      }, newShare.statsAt);
+      check(recovered.errorHidden, "the share failure did not clear after a real retry");
+      check(recovered.qrVisible && recovered.qrPixels > 100, "the recovered share has no visible QR");
+      check(
+        recovered.meta.includes(recovered.rankToken) &&
+          recovered.meta.includes(expectedRecovered) &&
+          recovered.meta.includes("UTC+8"),
+        `the recovered share meta is wrong: ${recovered.meta}`
+      );
+      await noDemoWording(page, "share fetch failure");
+      evidence.shareFetchFailure = { failed, englishFailed, recovered };
+    } finally {
+      await shareFailContext.context.close();
     }
 
 
