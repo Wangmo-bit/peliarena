@@ -591,6 +591,11 @@ async function main() {
       ),
     "share.previewSummary claims the demo SVG was model-created"
   );
+  check(
+    t("share.snapshotFailed", {}, "zh") === "分享快照数据无效，请重试。" &&
+      t("share.snapshotFailed", {}, "en") === "The share snapshot is invalid. Please retry.",
+    "share.snapshotFailed copy drifted"
+  );
 
   const legacyCatalog = makeLegacyCatalog(base);
   const currentCatalog = makeCurrentCatalog(base, CURRENT_PROMPT);
@@ -2163,7 +2168,16 @@ async function main() {
         })
       );
       const invalidResults = [];
-      for (const value of [null, "", "not-a-date"]) {
+      for (const value of [
+        null,
+        "",
+        "not-a-date",
+        "0",
+        "2026",
+        "2026-10-30T16:00:00",
+        "2026-02-31T16:00:00Z",
+        "2026-10-30T25:61:00Z"
+      ]) {
         invalidStatsAt = value;
         await page.goto(`${origin}/#/`, { waitUntil: "domcontentloaded" });
         await page.goto(`${origin}/#/share/${newToken}`, { waitUntil: "domcontentloaded" });
@@ -2172,7 +2186,7 @@ async function main() {
             const meta = document.querySelector("#share-meta");
             const error = document.querySelector("#share-error");
             return (
-              meta?.textContent.includes("could not be prepared") &&
+              meta?.textContent.includes("The share snapshot is invalid") &&
               error instanceof HTMLElement &&
               !error.hidden
             );
@@ -2188,16 +2202,161 @@ async function main() {
           retryVisible: !document.querySelector("#share-error-retry")?.hidden
         }));
         check(
-          !invalid.meta.includes("1970") &&
+          invalid.meta === t("share.snapshotFailed", {}, "en") &&
+            invalid.error === t("share.snapshotFailed", {}, "en") &&
+            !invalid.meta.includes("1970") &&
             !invalid.meta.includes(recovered.rankToken) &&
             !invalid.meta.includes(expectedRecovered) &&
             invalid.previewHidden &&
             invalid.downloadDisabled &&
-            invalid.retryVisible &&
-            invalid.error.includes("could not be prepared"),
+            invalid.retryVisible,
           `invalid statsAt (${String(value)}) leaked a fake/stale card: ${JSON.stringify(invalid)}`
         );
         invalidResults.push({ value, invalid });
+        if (value === "2026-10-30T25:61:00Z") {
+          await page.click('[data-lang="zh"]');
+          await page.waitForFunction(
+            (expected) => {
+              const meta = document.querySelector("#share-meta");
+              const error = document.querySelector("#share-error-text");
+              return meta?.textContent === expected && error?.textContent === expected;
+            },
+            t("share.snapshotFailed", {}, "zh"),
+            { timeout: 5000 }
+          );
+          const invalidZh = await page.evaluate(() => ({
+            meta: document.querySelector("#share-meta")?.textContent ?? "",
+            error: document.querySelector("#share-error-text")?.textContent ?? "",
+            previewHidden: document.querySelector("#share-preview")?.hidden ?? false,
+            downloadDisabled: document.querySelector('[data-action="download-share"]')?.disabled ?? false,
+            retryVisible: !document.querySelector("#share-error-retry")?.hidden
+          }));
+          check(
+            invalidZh.meta === t("share.snapshotFailed", {}, "zh") &&
+              invalidZh.error === t("share.snapshotFailed", {}, "zh") &&
+              invalidZh.previewHidden &&
+              invalidZh.downloadDisabled &&
+              invalidZh.retryVisible,
+            `the Chinese invalid-snapshot message is wrong: ${JSON.stringify(invalidZh)}`
+          );
+          invalidResults.push({ value: `${value} (zh)`, invalid: invalidZh });
+          await page.click('[data-lang="en"]');
+          await page.waitForFunction(
+            (expected) => {
+              const meta = document.querySelector("#share-meta");
+              const error = document.querySelector("#share-error-text");
+              return meta?.textContent === expected && error?.textContent === expected;
+            },
+            t("share.snapshotFailed", {}, "en"),
+            { timeout: 5000 }
+          );
+        }
+      }
+
+      /* Retry on an invalid snapshot must refetch, not retry the bad card. */
+      await page.unroute(shareRoute);
+      await page.click("#share-error-retry");
+      await page.waitForFunction(
+        (token) => {
+          const image = document.querySelector("#share-preview");
+          const button = document.querySelector('[data-action="download-share"]');
+          return (
+            image instanceof HTMLImageElement &&
+            image.dataset.token === token &&
+            image.dataset.lang === "en" &&
+            image.complete &&
+            image.naturalWidth === 900 &&
+            image.naturalHeight === 1260 &&
+            button instanceof HTMLButtonElement &&
+            !button.disabled &&
+            document.querySelector("#share-error")?.hidden
+          );
+        },
+        newToken,
+        { timeout: 30000 }
+      );
+      const invalidRetryRecovered = await page.evaluate(() => ({
+        meta: document.querySelector("#share-meta")?.textContent ?? "",
+        previewHidden: document.querySelector("#share-preview")?.hidden ?? true,
+        downloadDisabled: document.querySelector('[data-action="download-share"]')?.disabled ?? true,
+        errorHidden: document.querySelector("#share-error")?.hidden ?? false
+      }));
+      check(
+        invalidRetryRecovered.meta === recovered.meta &&
+          !invalidRetryRecovered.previewHidden &&
+          !invalidRetryRecovered.downloadDisabled &&
+          invalidRetryRecovered.errorHidden,
+        `retry did not refetch a valid snapshot: ${JSON.stringify(invalidRetryRecovered)}`
+      );
+
+      /* Legal RFC3339 history: .sssZ, +08:00 and another offset/fraction. */
+      let positiveStatsAt = newShare.statsAt;
+      await page.route(shareRoute, (route) =>
+        route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({
+            token: newToken,
+            createdAt: null,
+            share: { ...newShare, statsAt: positiveStatsAt }
+          })
+        })
+      );
+      const validStatsResults = [];
+      for (const value of [
+        "2026-10-30T16:00:00.123Z",
+        "2026-10-30T16:00:00+08:00",
+        "2026-10-30T16:00:00.5-05:30"
+      ]) {
+        positiveStatsAt = value;
+        await page.goto(`${origin}/#/`, { waitUntil: "domcontentloaded" });
+        await page.goto(`${origin}/#/share/${newToken}`, { waitUntil: "domcontentloaded" });
+        await page.waitForFunction(
+          (token) => {
+            const image = document.querySelector("#share-preview");
+            const button = document.querySelector('[data-action="download-share"]');
+            return (
+              image instanceof HTMLImageElement &&
+              image.dataset.token === token &&
+              image.complete &&
+              image.naturalWidth === 900 &&
+              image.naturalHeight === 1260 &&
+              button instanceof HTMLButtonElement &&
+              !button.disabled
+            );
+          },
+          newToken,
+          { timeout: 30000 }
+        );
+        const valid = await page.evaluate((statsAt) => {
+          const day = new Intl.DateTimeFormat("en-GB", {
+            timeZone: "Asia/Shanghai",
+            year: "numeric",
+            month: "2-digit",
+            day: "2-digit"
+          }).format(new Date(statsAt));
+          const time = new Intl.DateTimeFormat("en-GB", {
+            timeZone: "Asia/Shanghai",
+            hour: "2-digit",
+            minute: "2-digit",
+            hourCycle: "h23"
+          }).format(new Date(statsAt));
+          return {
+            meta: document.querySelector("#share-meta")?.textContent ?? "",
+            stamp: `${day} ${time}`,
+            errorHidden: document.querySelector("#share-error")?.hidden ?? false,
+            previewHidden: document.querySelector("#share-preview")?.hidden ?? true
+          };
+        }, value);
+        check(
+          valid.meta.includes(`Rank at stats: ${newShare.siteRank}`) &&
+            valid.meta.includes(valid.stamp) &&
+            valid.meta.includes("UTC+8") &&
+            valid.errorHidden &&
+            !valid.previewHidden,
+          `a legal RFC3339 timestamp was rejected (${value}): ${JSON.stringify(valid)}`
+        );
+        validStatsResults.push({ value, meta: valid.meta });
       }
       await page.unroute(shareRoute);
       await noDemoWording(page, "share fetch failure");
@@ -2206,7 +2365,9 @@ async function main() {
         englishFailed,
         recovered,
         staleFetch,
-        invalidStatsAt: invalidResults
+        invalidStatsAt: invalidResults,
+        invalidRetryRecovered,
+        validStatsAt: validStatsResults
       };
     } finally {
       await shareFailContext.context.close();

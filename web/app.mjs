@@ -997,6 +997,7 @@ function shareFailureKey(kind) {
   if (kind === "font") return "share.fontFailed";
   if (kind === "art") return "share.artFailed";
   if (kind === "fetch") return "share.unavailable";
+  if (kind === "snapshot") return "share.snapshotFailed";
   return "share.prepareFailed";
 }
 
@@ -1016,17 +1017,44 @@ function setShareFailure({ kind, token }) {
       ? shareSnapshotMeta(state.shareSnapshot, getLang())
       : null;
   if (shareMeta) {
-    shareMeta.textContent =
-      snapshotMeta ?? t(kind === "fetch" ? "share.unavailable" : "share.prepareFailed");
+    shareMeta.textContent = snapshotMeta ?? t(shareFailureKey(kind));
   }
 }
 
+const RFC3339_TIMESTAMP =
+  /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d+))?(Z|[+-]\d{2}:\d{2})$/;
+
+function daysInMonth(year, month) {
+  if (month === 2) {
+    const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+    return leap ? 29 : 28;
+  }
+  return month === 4 || month === 6 || month === 9 || month === 11 ? 30 : 31;
+}
+
+/* RFC3339 date-time with a complete date, T time (seconds required) and an
+   explicit Z or ±HH:MM offset. This intentionally rejects Date.parse-friendly
+   values such as "0" or "2026", and checks the real calendar/time rather than
+   trusting the parser. Historical ".sssZ" and legal numeric offsets stay valid. */
 function shareStatsAtValid(value) {
-  return (
-    typeof value === "string" &&
-    value.trim() !== "" &&
-    !Number.isNaN(Date.parse(value))
-  );
+  if (typeof value !== "string") return false;
+  const match = RFC3339_TIMESTAMP.exec(value);
+  if (!match) return false;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const hour = Number(match[4]);
+  const minute = Number(match[5]);
+  const second = Number(match[6]);
+  const zone = match[8];
+  if (month < 1 || month > 12) return false;
+  if (day < 1 || day > daysInMonth(year, month)) return false;
+  if (hour > 23 || minute > 59 || second > 59) return false;
+  if (zone !== "Z") {
+    const [offsetHour, offsetMinute] = zone.slice(1).split(":").map(Number);
+    if (offsetHour > 23 || offsetMinute > 59) return false;
+  }
+  return true;
 }
 
 /* A card is only rendered when both facts the page promises are meaningful.
