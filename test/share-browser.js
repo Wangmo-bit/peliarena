@@ -16,13 +16,16 @@
  * callbacks: a slow entry detail and a slow share POST must never overwrite a
  * newer view, navigate back, ghost-toast or unlock a newer request's button.
  *
- * v1.8 checks the same real snapshot through a UTC browser: the page DOM and
- * the PNG each carry exactly one full statsAt date+time+UTC+8 with no prompt
- * version; the PNG keeps 900x1260, draws the actual complete artwork without
- * crop/distortion, and uses the readable body face for Latin model names,
- * numbers, times and the English title while keeping the hand-drawn Chinese
- * title/decorations. The header share-home link is accepted once the visual
- * branch lands, with the in-page fallback kept for this branch.
+ * v1.10 checks the same real snapshot through a UTC browser: the page DOM must
+ * carry the real site rank and exactly one full statsAt date+time+UTC+8; the
+ * 900x1260 PNG must carry only the real champion artwork, display name and
+ * round wins plus the static ticket title/brand. The PNG must not draw rank,
+ * date/time, prompt version or a duplicate tagline. The real SVG is contained
+ * without crop/distortion, long names/zero wins are injected edge cases, the
+ * static bilateral ticket titles are loaded with an art-error retry (stubbed
+ * here only while the A branch is absent), and QR/download/race/leave/font/art
+ * retry guarantees stay in place. The header share-home link is accepted once
+ * the visual branch lands, with the in-page fallback kept for this branch.
  */
 async page => {
   const check = (condition, message) => {
@@ -269,10 +272,77 @@ async page => {
     });
   }
 
+  /* The A branch owns the two transparent ticket-title assets. Until they are
+     merged into this worktree, the same URLs are stubbed with a known-aspect
+     SVG so this branch can prove the required load/contain/error/retry paths.
+     Once the real files exist they are used as-is and never overwritten. */
+  const titlePaths = {
+    zh: "/web/assets/hand/card-title-zh-v19.webp",
+    en: "/web/assets/hand/card-title-en-v19.webp"
+  };
+  async function assetExists(pathname) {
+    try {
+      const response = await fetch(origin + pathname, { method: "HEAD", cache: "no-store" });
+      return response.ok;
+    } catch {
+      return false;
+    }
+  }
+  const titleAssets = {
+    zh: await assetExists(titlePaths.zh),
+    en: await assetExists(titlePaths.en)
+  };
+  function titleStubSvg(lang) {
+    const width = lang === "zh" ? 1200 : 1800;
+    return (
+      `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="600" ` +
+      `viewBox="0 0 ${width} 600"><rect width="100%" height="100%" fill="#ff00ff"/></svg>`
+    );
+  }
+  async function addTitleAssets(context, { delayMs = 0, abort = false } = {}) {
+    for (const lang of ["zh", "en"]) {
+      const pathname = titlePaths[lang];
+      if (abort) {
+        await context.route((url) => url.pathname === pathname, (route) => route.abort());
+        continue;
+      }
+      if (titleAssets[lang]) {
+        if (!delayMs) continue;
+        await context.route(
+          (url) => url.pathname === pathname,
+          async (route) => {
+            await sleep(delayMs);
+            await route.continue();
+          }
+        );
+        continue;
+      }
+      await context.route(
+        (url) => url.pathname === pathname,
+        async (route) => {
+          if (delayMs) await sleep(delayMs);
+          await route.fulfill({
+            status: 200,
+            contentType: "image/svg+xml",
+            body: titleStubSvg(lang)
+          });
+        }
+      );
+    }
+  }
+
   const evidence = {
     origin,
     mode: meta.mode,
     versionId,
+    titleAssets: {
+      zh: titleAssets.zh,
+      en: titleAssets.en,
+      stubbed: {
+        zh: !titleAssets.zh,
+        en: !titleAssets.en
+      }
+    },
     snapshots: {
       seven: {
         token: seven.token,
@@ -300,7 +370,8 @@ async page => {
       versionId: shareData.version?.id ?? "",
       roundWins: shareData.roundWins,
       siteRank: shareData.siteRank,
-      artPath: new URL(shareData.champion.artUrl, origin).pathname
+      artPath: new URL(shareData.champion.artUrl, origin).pathname,
+      titlePath: titlePaths[lang]
     };
   }
 
@@ -322,6 +393,7 @@ async page => {
          mistaken for the card the user sees. */
       const current = renders.find((render) => render.dataUrl === image.src) ?? null;
       const draws = current?.draws ?? [];
+      const i18n = await import("/web/i18n.mjs");
       const locale = snapshot.lang === "en" ? "en-GB" : "zh-CN";
       const day = new Intl.DateTimeFormat(locale, {
         timeZone: "Asia/Shanghai",
@@ -335,9 +407,89 @@ async page => {
         minute: "2-digit",
         hourCycle: "h23"
       }).format(new Date(snapshot.statsAt));
+
+      /* Pixel proof for the actual published PNG: title pixels, the yellow
+         banner, the single blue wins value and the real artwork are all in
+         their expected regions. The artwork pixel box is measured inside the
+         exact 5-argument drawImage rectangle recorded on the same canvas. */
+      const preview = new Image();
+      preview.src = image.src;
+      await preview.decode();
+      const pixelCanvas = document.createElement("canvas");
+      pixelCanvas.width = 900;
+      pixelCanvas.height = 1260;
+      const pixelContext = pixelCanvas.getContext("2d");
+      pixelContext.drawImage(preview, 0, 0, 900, 1260);
+      const pixels = pixelContext.getImageData(0, 0, 900, 1260).data;
+      const near = (r, g, b, target, tolerance) =>
+        Math.abs(r - target[0]) <= tolerance &&
+        Math.abs(g - target[1]) <= tolerance &&
+        Math.abs(b - target[2]) <= tolerance;
+      const nearGround = (r, g, b) =>
+        near(r, g, b, [246, 250, 253], 12) || near(r, g, b, [255, 253, 247], 12);
+      const regionStats = (x0, y0, x1, y1, predicate) => {
+        let count = 0;
+        let minX = Infinity;
+        let minY = Infinity;
+        let maxX = -1;
+        let maxY = -1;
+        for (let y = y0; y < y1; y += 1) {
+          for (let x = x0; x < x1; x += 1) {
+            const offset = (y * 900 + x) * 4;
+            const red = pixels[offset];
+            const green = pixels[offset + 1];
+            const blue = pixels[offset + 2];
+            if (!predicate(red, green, blue)) continue;
+            count += 1;
+            minX = Math.min(minX, x);
+            minY = Math.min(minY, y);
+            maxX = Math.max(maxX, x);
+            maxY = Math.max(maxY, y);
+          }
+        }
+        return {
+          count,
+          box: count > 0 ? [minX, minY, maxX - minX + 1, maxY - minY + 1] : null
+        };
+      };
+      const titlePixels = regionStats(100, 90, 800, 440, (r, g, b) => !nearGround(r, g, b));
+      const bannerPixels = regionStats(
+        60,
+        820,
+        840,
+        950,
+        (r, g, b) => r > 225 && g > 160 && b < 150
+      );
+      const winsPixels = regionStats(
+        250,
+        970,
+        650,
+        1120,
+        (r, g, b) => b > 150 && r < 120 && g < 170
+      );
+      const artDraw = (current?.images ?? []).find(
+        (entry) => entry.path === snapshot.artPath && entry.args.length === 4
+      );
+      const artBox = artDraw
+        ? [
+            Math.max(0, Math.floor(artDraw.args[0])),
+            Math.max(0, Math.floor(artDraw.args[1])),
+            Math.min(900, Math.ceil(artDraw.args[0] + artDraw.args[2])),
+            Math.min(1260, Math.ceil(artDraw.args[1] + artDraw.args[3]))
+          ]
+        : null;
+      const artPixels = artBox
+        ? regionStats(artBox[0], artBox[1], artBox[2], artBox[3], (r, g, b) => !nearGround(r, g, b))
+        : { count: 0, box: null };
+
       return {
         ready: true,
         expected: snapshot,
+        keys: {
+          cardTitle: i18n.t("share.cardTitle", {}, snapshot.lang),
+          roundWins: i18n.t("share.roundWins", {}, snapshot.lang),
+          siteRank: i18n.t("share.siteRank", {}, snapshot.lang)
+        },
         token: image.dataset.token ?? null,
         lang: image.dataset.lang ?? null,
         natural: [image.naturalWidth, image.naturalHeight],
@@ -373,16 +525,26 @@ async page => {
           align: draw.align
         })),
         artDraws: current?.images ?? [],
+        titleDraws: (current?.images ?? []).filter(
+          (entry) => entry.path === snapshot.titlePath
+        ),
+        brandDraws: (current?.images ?? []).filter(
+          (entry) => entry.path.endsWith("/brand-mark.png")
+        ),
+        pixels: {
+          title: titlePixels,
+          banner: bannerPixels,
+          wins: winsPixels,
+          art: artPixels,
+          artBox
+        },
         expectedStats: { day, time, stamp: `${day} ${time}` }
       };
     }, expected);
   }
 
   const HAND_FONT = /Ma Shan Zheng|Peliarena Hand Retry/;
-  const CARD_LABELS = {
-    zh: { wins: "本轮战绩", rank: "统计时名次", stats: "统计时间 · UTC+8", title: "我选中的" },
-    en: { wins: "ROUND WINS", rank: "RANK AT STATS", stats: "STATS AT · UTC+8", title: "MY PICK" }
-  };
+  const RANK_FIELD = /(?:统计时名次|Rank at stats)[^0-9]*(?:第\s*)?(\d+)/i;
 
   function assertShareMeta(card, label) {
     const expected = card.expected;
@@ -392,31 +554,79 @@ async page => {
     check(card.currentMatched, `${label} published data URL did not match its own canvas render`);
     check(
       meta.includes(stamp) && meta.includes("UTC+8"),
-      `${label} meta lacks the full stats date/time/timezone: ${meta}`
+      `${label} page meta lacks the full stats date/time/timezone: ${meta}`
     );
     check(
       meta.split(day).length - 1 === 1 && meta.split(time).length - 1 === 1,
-      `${label} meta repeats or misses the stats date/time: ${meta}`
+      `${label} page meta repeats or misses the stats date/time: ${meta}`
     );
     check(
       pageText.split(day).length - 1 === 1 && pageText.split(time).length - 1 === 1,
-      `${label} page DOM (preview image excluded) repeats or misses the stats time: ${pageText}`
+      `${label} page DOM repeats or misses the stats time: ${pageText}`
+    );
+    /* v1.9 inversion: the page (not the PNG) must show the real site rank from
+       the same immutable snapshot, once, plus the one full UTC+8 stats time. */
+    const rankMatch = meta.match(RANK_FIELD);
+    const pageRankMatch = pageText.match(RANK_FIELD);
+    check(rankMatch, `${label} page meta lost the real statistics-time rank: ${meta}`);
+    check(
+      Number(rankMatch[1]) === expected.siteRank,
+      `${label} page rank ${rankMatch[1]} does not match snapshot rank ${expected.siteRank}`
+    );
+    check(
+      (meta.match(new RegExp(RANK_FIELD.source, "gi")) ?? []).length === 1,
+      `${label} page meta repeats the statistics-time rank: ${meta}`
+    );
+    check(pageRankMatch, `${label} page DOM lost the real statistics-time rank: ${pageText}`);
+    check(
+      Number(pageRankMatch[1]) === expected.siteRank,
+      `${label} page DOM rank ${pageRankMatch[1]} does not match snapshot rank ${expected.siteRank}`
+    );
+    check(
+      (pageText.match(new RegExp(RANK_FIELD.source, "gi")) ?? []).length === 1,
+      `${label} page DOM repeats the statistics-time rank: ${pageText}`
     );
     check(
       !meta.includes(expected.versionId) &&
         !pageText.includes(expected.versionId) &&
-        !/提示词|Prompt|版本|生成于|Snapshot created|rank|第\s*\d+\s*名/i.test(pageText),
-      `${label} page DOM still exposes version/rank/created wording: ${pageText}`
+        !/提示词|Prompt|版本|Snapshot created/i.test(pageText),
+      `${label} page DOM still exposes prompt version wording: ${pageText}`
     );
     check(
-      !/提示词|Prompt|版本|生成于|Snapshot created|rank|第\s*\d+\s*名/i.test(meta),
-      `${label} meta still exposes version/rank/created wording: ${meta}`
+      !/提示词|Prompt|版本|Snapshot created/i.test(meta),
+      `${label} meta still exposes prompt version wording: ${meta}`
+    );
+  }
+
+  function fontSize(draw) {
+    return Number.parseFloat((draw.font.match(/(\d+(?:\.\d+)?)px/) ?? [])[1] ?? "0");
+  }
+
+  function assertNoPngStats(card, label) {
+    const { day, time, stamp } = card.expectedStats;
+    const text = card.drawTexts.join("\n");
+    check(
+      !card.drawTexts.includes(day) && !card.drawTexts.includes(time) && !text.includes(stamp),
+      `${label} PNG still draws the statistics date/time`
+    );
+    check(
+      !/UTC\+8|统计时间|STATS AT|统计时名次|RANK AT STATS|第\s*\d+\s*名|提示词|Prompt|版本/i.test(
+        text
+      ),
+      `${label} PNG still draws rank/time/version wording: ${text}`
+    );
+    check(
+      !card.drawTexts.includes(card.expected.versionId),
+      `${label} PNG still draws the prompt version`
+    );
+    check(
+      !card.drawTexts.includes(card.keys.siteRank),
+      `${label} PNG still draws the site-rank label`
     );
   }
 
   function assertCardStats(card, label) {
     const expected = card.expected;
-    const labels = CARD_LABELS[expected.lang];
     const details = card.drawDetails;
     const texts = card.drawTexts;
     const hand = (draw) => HAND_FONT.test(draw.font);
@@ -428,105 +638,80 @@ async page => {
       )}`
     );
     check(card.natural[0] === 900 && card.natural[1] === 1260, `${label} PNG is not 900x1260`);
+    assertNoPngStats(card, label);
 
-    const dayDraws = details.filter((draw) => draw.text === card.expectedStats.day);
-    const timeDraws = details.filter((draw) => draw.text === card.expectedStats.time);
-    check(dayDraws.length === 1, `${label} draws the stats date ${dayDraws.length} times`);
-    check(timeDraws.length === 1, `${label} draws the stats time ${timeDraws.length} times`);
+    /* Exactly one wins field. The label is real i18n copy, the value is the
+       immutable snapshot's actual integer (including 0 on injected snapshots). */
+    const winsLabelDraws = details.filter((draw) => draw.text === card.keys.roundWins);
+    const winsValueDraws = details.filter((draw) => draw.text === String(expected.roundWins));
+    check(winsLabelDraws.length === 1, `${label} draws the wins label ${winsLabelDraws.length} times`);
+    check(winsValueDraws.length === 1, `${label} draws the wins value ${winsValueDraws.length} times`);
+    const winsLabelDraw = winsLabelDraws[0];
+    const winsValueDraw = winsValueDraws[0];
+    check(!hand(winsLabelDraw) && !hand(winsValueDraw), `${label} wins field is not a readable face`);
+    check(fontSize(winsLabelDraw) >= 26, `${label} wins label is only ${fontSize(winsLabelDraw)}px`);
+    check(fontSize(winsValueDraw) >= 44, `${label} wins value is only ${fontSize(winsValueDraw)}px`);
     check(
-      Math.abs(dayDraws[0].x - timeDraws[0].x) <= 0.5 && timeDraws[0].y > dayDraws[0].y,
-      `${label} date/time are not two lines of one centred field`
+      Math.abs(winsLabelDraw.y - winsValueDraw.y) <= 0.5,
+      `${label} wins label and value are not on one line`
+    );
+    const winsLeft = winsLabelDraw.x;
+    const winsRight = winsValueDraw.x + winsValueDraw.width;
+    check(
+      winsLeft >= 268 && winsRight <= 632,
+      `${label} wins field crosses its single data zone (${winsLeft}..${winsRight})`
     );
     check(
-      !hand(dayDraws[0]) && !hand(timeDraws[0]) && dayDraws[0].align === "center",
-      `${label} date/time use the brush font instead of a readable face`
+      Math.abs((winsLeft + winsRight) / 2 - 450) <= 1.5,
+      `${label} wins field is not centred in its data zone`
     );
+    card.winsLabelSize = fontSize(winsLabelDraw);
+    card.winsValueSize = fontSize(winsValueDraw);
 
-    check(texts.includes(labels.wins), `${label} lost the round-wins label`);
-    check(texts.includes(labels.rank), `${label} lost the stats-time rank label`);
-    check(texts.includes(labels.stats), `${label} lost the stats-time label`);
-    check(texts.includes(String(expected.roundWins)), `${label} lost the wins value`);
-    check(texts.includes(String(expected.siteRank)), `${label} lost the rank value`);
-
-    /* The 900px card is commonly previewed at ~354px. The old 20px labels
-       became ~7.9 CSS px and were unreadable; keep every label at least 25px
-       and inside its 240px column, and prove the label row does not overlap
-       the values by their real canvas metrics. */
-    const labelDraws = [labels.wins, labels.rank, labels.stats].map((text) =>
-      details.find((draw) => draw.text === text)
-    );
-    const labelSizes = [];
-    for (const [index, draw] of labelDraws.entries()) {
-      const column = index + 1;
-      const size = Number.parseFloat((draw?.font.match(/(\d+(?:\.\d+)?)px/) ?? [])[1] ?? "0");
-      labelSizes.push(size);
-      check(draw, `${label} lost stats column ${column} label`);
-      check(size >= 25, `${label} stats column ${column} label is only ${size}px in the 900px card`);
-      check(draw.width <= 240.5, `${label} stats column ${column} label is ${draw.width}px wide`);
-      check(!hand(draw), `${label} stats column ${column} label is not a readable body face`);
-      check(draw.align === "center", `${label} stats column ${column} label is not centred`);
-      check(
-        draw.x - draw.width / 2 >= [44, 300, 600][index] - 0.5 &&
-          draw.x + draw.width / 2 <= [300, 600, 856][index] + 0.5,
-        `${label} stats column ${column} label crosses its column boundary`
-      );
-    }
-    check(card.previewWidth > 0, `${label} share preview has no rendered width`);
-    const minCssSize = (Math.min(...labelSizes) * card.previewWidth) / 900;
-    check(
-      minCssSize >= 9,
-      `${label} stats labels are only ${minCssSize.toFixed(2)} CSS px at a ${card.previewWidth.toFixed(1)}px preview`
-    );
-    card.labelSizes = labelSizes;
-    card.minCssSize = minCssSize;
-    const labelBottom = Math.max(...labelDraws.map((draw) => draw.y + draw.descent));
-    const statsValueDraws = [
-      String(expected.roundWins),
-      String(expected.siteRank),
-      card.expectedStats.day,
-      card.expectedStats.time
-    ].map((value) => details.find((draw) => draw.text === value));
-    for (const draw of statsValueDraws) {
-      check(draw, `${label} lost a stats value`);
-      check(
-        draw.width <= 240.5 && draw.x + draw.width / 2 <= 856,
-        `${label} stats value ${draw.text} is clipped by its column`
-      );
-    }
-    const valueTop = Math.min(
-      ...statsValueDraws.slice(0, 3).map((draw) => draw.y - draw.ascent)
-    );
-    check(
-      labelBottom <= valueTop - 2,
-      `${label} stats labels overlap their values (${labelBottom.toFixed(1)} vs ${valueTop.toFixed(1)})`
-    );
-    check(
-      timeDraws[0].width <= 240.5 && timeDraws[0].x + timeDraws[0].width / 2 <= 856,
-      `${label} stats time is clipped by its column`
-    );
-
-    const nameDraw = details.find((draw) => draw.text === expected.championName);
-    check(nameDraw, `${label} did not draw the champion name ${expected.championName}`);
+    /* Real champion name, body face, one line for normal names. */
+    const nameDraws = details.filter((draw) => draw.text === expected.championName);
+    check(nameDraws.length === 1, `${label} did not draw the champion name ${expected.championName}`);
+    const nameDraw = nameDraws[0];
     check(!hand(nameDraw), `${label} model name uses the brush font instead of a readable face`);
-
-    for (const value of [String(expected.roundWins), String(expected.siteRank)]) {
-      const valueDraw = details.find((draw) => draw.text === value);
-      check(valueDraw, `${label} lost numeric value ${value}`);
-      check(!hand(valueDraw), `${label} numeric value ${value} uses the brush font`);
-    }
-
+    check(fontSize(nameDraw) >= 30, `${label} model name is only ${fontSize(nameDraw)}px`);
+    check(nameDraw.align === "center" && Math.abs(nameDraw.x - 450) <= 0.5, `${label} name is not centred`);
+    check(nameDraw.width <= 548.5, `${label} name is wider than the yellow banner`);
     check(
-      !texts.some((text) => text.includes(expected.versionId) || /提示词|Prompt/.test(text)),
-      `${label} still draws the prompt version`
+      nameDraw.y >= 850 && nameDraw.y <= 920,
+      `${label} name baseline is outside the yellow banner`
+    );
+    card.nameSize = fontSize(nameDraw);
+
+    /* Decorative static title: contain, centred, and the real i18n title must
+       not also be drawn as a second text title. */
+    check(card.titleDraws.length === 1, `${label} draws the ticket title image ${card.titleDraws.length} times`);
+    const title = card.titleDraws[0];
+    check(title.args.length === 4, `${label} cropped the ticket title image`);
+    const [titleX, titleY, titleWidth, titleHeight] = title.args;
+    const [titleNaturalWidth, titleNaturalHeight] = title.natural;
+    check(
+      titleNaturalWidth > 0 &&
+        titleNaturalHeight > 0 &&
+        Math.abs(titleWidth / titleHeight - titleNaturalWidth / titleNaturalHeight) < 0.01,
+      `${label} ticket title image is distorted`
+    );
+    check(
+      Math.abs(titleX + titleWidth / 2 - 450) <= 0.6 &&
+        titleX >= 110 &&
+        titleX + titleWidth <= 790 &&
+        titleY >= 100 &&
+        titleY + titleHeight <= 440,
+      `${label} ticket title image is clipped or off-centre`
+    );
+    check(
+      !texts.includes(card.keys.cardTitle),
+      `${label} draws a second text title in addition to the ticket title image`
     );
 
-    if (expected.lang === "zh") {
-      const titleDraw = details.find((draw) => draw.text === labels.title);
-      check(titleDraw && hand(titleDraw), `${label} lost the Chinese hand-drawn title`);
-    } else {
-      const titleDraw = details.find((draw) => draw.text === labels.title);
-      check(titleDraw && !hand(titleDraw), `${label} English title is not a readable body face`);
-    }
+    check(
+      card.brandDraws.length === 1 || texts.includes("Peliarena"),
+      `${label} lost the brand mark and wordmark`
+    );
 
     const art = card.artDraws.find((draw) => draw.path === expected.artPath);
     check(art, `${label} did not draw the real champion artwork ${expected.artPath}`);
@@ -540,16 +725,138 @@ async page => {
       `${label} artwork is distorted: ${naturalWidth}x${naturalHeight} -> ${dw}x${dh}`
     );
     check(
-      dx >= 90 - 0.5 &&
-        dy >= 376 - 0.5 &&
-        dx + dw <= 810 + 0.5 &&
-        dy + dh <= 896 + 0.5 &&
-        Math.abs(dy + dh - 896) <= 0.5,
-      `${label} artwork is not fully contained in its card frame`
+      dx >= 120 - 0.5 &&
+        dy >= 438 - 0.5 &&
+        dx + dw <= 780 + 0.5 &&
+        dy + dh <= 810 + 0.5 &&
+        Math.abs(dy + dh - 810) <= 0.5,
+      `${label} artwork is not fully contained in its ticket stage`
+    );
+
+    /* Pixel proof: the drawn PNG really contains the title image, the yellow
+       banner, one blue wins value in its data zone and the real artwork inside
+       the recorded draw box. Numbers came from the same canvas, not from the
+       page DOM. */
+    const pixels = card.pixels;
+    check(pixels.title.count > 1000, `${label} PNG has no title pixels`);
+    check(
+      pixels.banner.count > 15000 &&
+        pixels.banner.box &&
+        pixels.banner.box[2] >= 640 &&
+        pixels.banner.box[1] >= 820 &&
+        pixels.banner.box[1] <= 950,
+      `${label} PNG yellow name banner is missing or misplaced: ${JSON.stringify(pixels.banner)}`
+    );
+    check(
+      pixels.wins.count > 300 && pixels.wins.box,
+      `${label} PNG has no blue wins value pixels: ${JSON.stringify(pixels.wins)}`
+    );
+    check(
+      pixels.wins.box[0] >= 280 &&
+        pixels.wins.box[0] + pixels.wins.box[2] <= 620 &&
+        pixels.wins.box[1] >= 960 &&
+        pixels.wins.box[1] + pixels.wins.box[3] <= 1120,
+      `${label} PNG wins pixels escaped the single data zone: ${JSON.stringify(pixels.wins.box)}`
+    );
+    check(
+      pixels.art.count > 100 && pixels.art.box,
+      `${label} PNG has no artwork pixels: ${JSON.stringify(pixels.art)}`
+    );
+    const artBox = pixels.artBox;
+    check(artBox, `${label} lost the recorded artwork rectangle`);
+    check(
+      pixels.art.box[0] >= artBox[0] - 1 &&
+        pixels.art.box[1] >= artBox[1] - 1 &&
+        pixels.art.box[0] + pixels.art.box[2] <= artBox[2] + 1 &&
+        pixels.art.box[1] + pixels.art.box[3] <= artBox[3] + 1,
+      `${label} artwork pixels escape their contained rectangle`
     );
   }
 
-  function waitForCard(target, token) {
+  /* Synthetic snapshots are injected only for contract edges the live API
+     cannot produce: zero wins, long names and the historical demo alias. They
+     reuse the real snapshot/artwork and each render goes through the same
+     production drawShareCanvas, with the same canvas monitor. */
+  async function syntheticContract(target, baseSnapshot) {
+    return target.evaluate(async (base) => {
+      const { drawShareCanvas, displaySnapshotChampionName } = await import("/web/share.mjs");
+      const { t } = await import("/web/i18n.mjs");
+      const render = async (snapshot, lang = "zh") => {
+        const canvas = document.createElement("canvas");
+        await drawShareCanvas(canvas, snapshot, "synthetic-contract-token", { t, lang });
+        const record = (window.__shareRenders ?? []).find((entry) => entry.canvas === canvas);
+        const context = canvas.getContext("2d");
+        const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data;
+        const boxFor = (predicate, region = [0, 0, canvas.width, canvas.height]) => {
+          let count = 0;
+          let minX = Infinity;
+          let minY = Infinity;
+          let maxX = -1;
+          let maxY = -1;
+          for (let y = region[1]; y < region[3]; y += 1) {
+            for (let x = region[0]; x < region[2]; x += 1) {
+              const offset = (y * canvas.width + x) * 4;
+              if (!predicate(pixels[offset], pixels[offset + 1], pixels[offset + 2])) continue;
+              count += 1;
+              minX = Math.min(minX, x);
+              minY = Math.min(minY, y);
+              maxX = Math.max(maxX, x);
+              maxY = Math.max(maxY, y);
+            }
+          }
+          return { count, box: count > 0 ? [minX, minY, maxX - minX + 1, maxY - minY + 1] : null };
+        };
+        return {
+          width: canvas.width,
+          height: canvas.height,
+          texts: record?.draws.map((draw) => draw.text) ?? [],
+          details: record?.draws.map((draw) => ({
+            text: draw.text,
+            font: draw.font,
+            width: draw.width,
+            x: draw.x,
+            y: draw.y,
+            align: draw.align
+          })) ?? [],
+          images: record?.images ?? [],
+          displayName: displaySnapshotChampionName(snapshot),
+          magenta: boxFor((r, g, b) => r > 220 && g < 80 && b > 220, [0, 430, canvas.width, canvas.height])
+        };
+      };
+      const zero = await render({
+        ...base,
+        roundWins: 0,
+        siteRank: 0,
+        champion: { ...base.champion, name: "Zero Wins Runner" },
+        statsAt: "2020-01-02T03:04:05+08:00"
+      });
+      const longName =
+        "A Very Long Model Name With Quantization And Long Context 2026 Edition";
+      const long = await render({
+        ...base,
+        roundWins: 3,
+        champion: { ...base.champion, name: longName }
+      });
+      const legacy = await render({
+        ...base,
+        mode: "demo",
+        roundWins: 1,
+        champion: { ...base.champion, name: "Demo Sample A" }
+      });
+      const magentaSvg =
+        '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" viewBox="0 0 100 100">' +
+        '<rect width="100" height="100" fill="#ff00ff"/></svg>';
+      const magentaUri = `data:image/svg+xml;base64,${btoa(magentaSvg)}`;
+      const square = await render({
+        ...base,
+        roundWins: 5,
+        champion: { ...base.champion, name: "Contained Square", artUrl: magentaUri }
+      });
+      return { zero, long, legacy, square, longName };
+    }, baseSnapshot);
+  }
+
+  function waitForCard(target, token, label = "share card") {
     return target.waitForFunction(
       (expected) => {
         const image = document.querySelector("#share-preview");
@@ -570,7 +877,9 @@ async page => {
       },
       token,
       { timeout: 30000 }
-    );
+    ).catch((error) => {
+      throw new Error(`${label} never became ready: ${error.message}`);
+    });
   }
 
   function qrMatches(target, token) {
@@ -715,6 +1024,7 @@ async page => {
       if (request.method() === "POST" && request.url().endsWith("/api/shares")) guestSharePosts += 1;
     });
     await installShareProbe(guest);
+    await addTitleAssets(guest, { delayMs: 2500 });
     await g.route("**/*.woff2", async (route) => {
       await sleep(3000);
       await route.continue();
@@ -742,8 +1052,8 @@ async page => {
     check(early.previewHidden && !early.previewSrc, "no partial preview image may be published");
     check(early.errorHidden, "no error may be shown while resources are still loading");
     check(early.toastHidden, "no toast may appear while resources are still loading");
-    check(early.draws === 0, `canvas text was drawn before the hand font loaded: ${early.draws}`);
-    check(early.blobs === 0, `a PNG was encoded before fonts/artwork completed: ${early.blobs}`);
+    check(early.draws === 0, `canvas text was drawn before fonts/title/artwork loaded: ${early.draws}`);
+    check(early.blobs === 0, `a PNG was encoded before fonts/title/artwork completed: ${early.blobs}`);
 
     let earlyDownload = false;
     const earlyDownloadPromise = g
@@ -764,7 +1074,7 @@ async page => {
     await g.evaluate((token) => {
       location.hash = `#/share/${token}`;
     }, seven.token);
-    await waitForCard(g, seven.token);
+    await waitForCard(g, seven.token, "ready seven-win card");
     const ready = await readCard(g, cardExpectations(seven));
     check(ready.token === seven.token, `published snapshot is ${ready.token}, expected B`);
     check(ready.lang === "zh", `unexpected published language ${ready.lang}`);
@@ -773,11 +1083,7 @@ async page => {
     check(ready.pendingHidden && ready.errorHidden, "pending/error state was not cleared");
     assertShareMeta(ready, "ready share");
     assertCardStats(ready, "ready share");
-    check(ready.handDraws > 0, "no hand-drawn font run was captured");
-    check(
-      ready.drawTexts.includes("我选中的") && ready.drawTexts.includes("骑行之王"),
-      "the card did not draw the expected Chinese brush title"
-    );
+    check(ready.titleDraws[0].path === titlePaths.zh, "Chinese card did not use the zh ticket title");
     const qrReady = await qrMatches(g, seven.token);
     check(qrReady.ok, `QR does not match the current snapshot URL: ${JSON.stringify(qrReady)}`);
 
@@ -820,10 +1126,7 @@ async page => {
     check(english.hash !== ready.hash, "locale change did not publish the English PNG");
     assertShareMeta(english, "English share");
     assertCardStats(english, "English share");
-    check(
-      english.drawTexts.includes("MY PICK") && english.drawTexts.includes("RIDE KING"),
-      "English title was not drawn"
-    );
+    check(english.titleDraws[0].path === titlePaths.en, "English card did not use the en ticket title");
     const qrEnglish = await qrMatches(g, seven.token);
     check(qrEnglish.ok, "locale change changed the QR payload");
     check(guestSharePosts === 0, "locale change created a new share");
@@ -841,19 +1144,29 @@ async page => {
         height: image?.getBoundingClientRect().height ?? 0
       };
     });
-    const compactMinCss = (Math.min(...english.labelSizes) * compactPreview.width) / 900;
+    const compactLabelCss = (english.winsLabelSize * compactPreview.width) / 900;
+    const compactValueCss = (english.winsValueSize * compactPreview.width) / 900;
+    const compactNameCss = (english.nameSize * compactPreview.width) / 900;
     check(
-      compactPreview.width > 0 && compactMinCss >= 9,
-      `English stats labels are only ${compactMinCss.toFixed(2)} CSS px at the 1340x672 preview (${compactPreview.width}px)`
+      compactPreview.width > 0 &&
+        compactLabelCss >= 10 &&
+        compactValueCss >= 18 &&
+        compactNameCss >= 14,
+      `English ticket text is too small at the 1340x672 preview (${compactPreview.width}px): ` +
+        `label ${compactLabelCss.toFixed(2)}, value ${compactValueCss.toFixed(2)}, name ${compactNameCss.toFixed(2)} CSS px`
     );
     /* The merged UI/layout branch renders the same 900px card in a verified
        ~354px preview at 1340x672. Keep a deterministic readability floor for
-       that real carrier too; 20px labels only reached 7.87 CSS px there. */
+       that real carrier too; the previous 20px stats labels only reached
+       7.87 CSS px there. */
     const referencePreviewWidth = 354;
-    const referenceMinCss = (Math.min(...english.labelSizes) * referencePreviewWidth) / 900;
+    const referenceLabelCss = (english.winsLabelSize * referencePreviewWidth) / 900;
+    const referenceValueCss = (english.winsValueSize * referencePreviewWidth) / 900;
+    const referenceNameCss = (english.nameSize * referencePreviewWidth) / 900;
     check(
-      referenceMinCss >= 10,
-      `English stats labels are only ${referenceMinCss.toFixed(2)} CSS px at the verified ${referencePreviewWidth}px preview`
+      referenceLabelCss >= 10 && referenceValueCss >= 18 && referenceNameCss >= 14,
+      `English ticket text is too small at the verified ${referencePreviewWidth}px preview: ` +
+        `label ${referenceLabelCss.toFixed(2)}, value ${referenceValueCss.toFixed(2)}, name ${referenceNameCss.toFixed(2)} CSS px`
     );
     await g.screenshot({ path: "/tmp/peliarena-share-1340.png" });
 
@@ -978,6 +1291,7 @@ async page => {
     lp.on("request", (request) => {
       if (request.method() === "POST" && request.url().endsWith("/api/shares")) leavePosts += 1;
     });
+    await addTitleAssets(leaveGuest);
     await lp.route(/\/api\/art\//, async (route) => {
       await sleep(4000);
       await route.continue();
@@ -1055,6 +1369,7 @@ async page => {
       locale: "zh-CN"
     });
     await installShareProbe(fontGuest);
+    await addTitleAssets(fontGuest);
     const fp = await fontGuest.newPage();
     let fontPosts = 0;
     fp.on("request", (request) => {
@@ -1076,7 +1391,7 @@ async page => {
     check(!fontFailure.retryHidden, "a font failure must offer a retry for this snapshot");
     await fp.unroute("**/*.woff2");
     await fp.click("#share-error-retry");
-    await waitForCard(fp, one.token);
+    await waitForCard(fp, one.token, "font retry card");
     const fontRetry = await readCard(fp, cardExpectations(one));
     check(fontRetry.token === one.token, "font retry left the snapshot");
     check(fontRetry.natural[0] === 900 && fontRetry.natural[1] === 1260, "font retry PNG is wrong");
@@ -1091,6 +1406,7 @@ async page => {
       locale: "zh-CN"
     });
     await installShareProbe(artGuest);
+    await addTitleAssets(artGuest);
     const ap = await artGuest.newPage();
     let artPosts = 0;
     ap.on("request", (request) => {
@@ -1104,18 +1420,218 @@ async page => {
       previewHidden: Boolean(document.querySelector("#share-preview")?.hidden),
       downloadDisabled: Boolean(document.querySelector('[data-action="download-share"]')?.disabled)
     }));
-    check(artFailure.text.includes("作品图"), `art failure text is not explicit: ${artFailure.text}`);
+    check(
+      /(?:作品图|素材|分享图)/.test(artFailure.text) && /(?:加载|失败|重试)/.test(artFailure.text),
+      `art failure text is not the visible asset error: ${artFailure.text}`
+    );
     check(artFailure.previewHidden, "an artwork failure must not publish a placeholder card");
     check(artFailure.downloadDisabled, "download must stay disabled after an artwork failure");
     await ap.unroute(/\/api\/art\//);
     await ap.click("#share-error-retry");
-    await waitForCard(ap, one.token);
+    await waitForCard(ap, one.token, "art retry card");
     const artRetry = await readCard(ap, cardExpectations(one));
     check(artRetry.token === one.token, "artwork retry left the snapshot");
     check(artRetry.natural[0] === 900 && artRetry.natural[1] === 1260, "artwork retry PNG is wrong");
     assertShareMeta(artRetry, "artwork retry share");
     assertCardStats(artRetry, "artwork retry share");
     check(artPosts === 0, "artwork retry created a new share");
+
+    /* The required static ticket title is not allowed to fail silently: a
+       missing title must become ShareRenderError('art'), show the existing
+       visible error and a real retry, then succeed on the same snapshot. */
+    const titleGuest = await newContext({
+      acceptDownloads: true,
+      viewport: { width: 1440, height: 900 },
+      locale: "zh-CN"
+    });
+    await installShareProbe(titleGuest);
+    /* A mutable gate lets the same context fail once and then succeed: an
+       unroute() of a predicate route is not a stable way to model recovery. */
+    let failTitle = true;
+    for (const lang of ["zh", "en"]) {
+      await titleGuest.route(
+        (url) => url.pathname === titlePaths[lang],
+        async (route) => {
+          if (failTitle) return route.abort();
+          if (titleAssets[lang]) return route.continue();
+          return route.fulfill({
+            status: 200,
+            contentType: "image/svg+xml",
+            body: titleStubSvg(lang)
+          });
+        }
+      );
+    }
+    const tp = await titleGuest.newPage();
+    let titlePosts = 0;
+    tp.on("request", (request) => {
+      if (request.method() === "POST" && request.url().endsWith("/api/shares")) titlePosts += 1;
+    });
+    await tp.goto(`${origin}/#/share/${one.token}`, { waitUntil: "domcontentloaded" });
+    await waitForShareError(tp);
+    const titleFailure = await tp.evaluate(() => ({
+      text: document.querySelector("#share-error-text")?.textContent ?? "",
+      previewHidden: Boolean(document.querySelector("#share-preview")?.hidden),
+      downloadDisabled: Boolean(document.querySelector('[data-action="download-share"]')?.disabled),
+      retryHidden: Boolean(document.querySelector("#share-error-retry")?.hidden)
+    }));
+    check(
+      /(?:作品图|素材|分享图)/.test(titleFailure.text) && /(?:加载|失败|重试)/.test(titleFailure.text),
+      `title failure text is not the visible asset error: ${titleFailure.text}`
+    );
+    check(titleFailure.previewHidden, "a title-image failure must not publish a partial card");
+    check(titleFailure.downloadDisabled, "download must stay disabled after a title-image failure");
+    check(!titleFailure.retryHidden, "a title-image failure must offer the real retry");
+    failTitle = false;
+    await tp.click("#share-error-retry");
+    await waitForCard(tp, one.token, "title retry card");
+    const titleRetry = await readCard(tp, cardExpectations(one));
+    check(titleRetry.token === one.token, "title retry left the snapshot");
+    assertShareMeta(titleRetry, "title retry share");
+    assertCardStats(titleRetry, "title retry share");
+    check(titleRetry.titleDraws[0].path === titlePaths.zh, "title retry lost the zh ticket title");
+    check(titlePosts === 0, "title retry created a new share");
+
+    // A slow title image must keep the pending state (no partial canvas) and
+    // still publish the real card when the asset arrives.
+    const slowTitleGuest = await newContext({
+      acceptDownloads: true,
+      viewport: { width: 1440, height: 900 },
+      locale: "zh-CN"
+    });
+    await installShareProbe(slowTitleGuest);
+    await addTitleAssets(slowTitleGuest, { delayMs: 2500 });
+    const stp = await slowTitleGuest.newPage();
+    await stp.goto(`${origin}/#/share/${one.token}`, { waitUntil: "domcontentloaded" });
+    await sleep(600);
+    const slowTitleEarly = await stp.evaluate(() => ({
+      draws: (window.__shareDraws ?? []).length,
+      blobs: (window.__shareBlobs ?? []).length,
+      pendingVisible: !document.querySelector("#share-pending")?.hidden,
+      previewHidden: Boolean(document.querySelector("#share-preview")?.hidden),
+      errorHidden: Boolean(document.querySelector("#share-error")?.hidden)
+    }));
+    check(slowTitleEarly.draws === 0, "a slow title image allowed an early canvas draw");
+    check(slowTitleEarly.blobs === 0, "a slow title image allowed an early PNG encode");
+    check(slowTitleEarly.pendingVisible, "a slow title image hid the real pending state");
+    check(slowTitleEarly.previewHidden, "a slow title image published a partial preview");
+    check(slowTitleEarly.errorHidden, "a slow title image showed an error before timing out");
+    const slowTitleStart = Date.now();
+    await waitForCard(stp, one.token, "slow title card");
+    const slowTitleElapsed = Date.now() - slowTitleStart;
+    check(slowTitleElapsed >= 1800, `slow title route finished too early (${slowTitleElapsed}ms)`);
+    const slowTitleReady = await readCard(stp, cardExpectations(one));
+    assertShareMeta(slowTitleReady, "slow title share");
+    assertCardStats(slowTitleReady, "slow title share");
+
+    // Fixed 900×1260 output must not multiply by the display DPR.
+    const dprGuest = await newContext({
+      acceptDownloads: true,
+      deviceScaleFactor: 2,
+      viewport: { width: 1440, height: 900 },
+      locale: "zh-CN"
+    });
+    await installShareProbe(dprGuest);
+    await addTitleAssets(dprGuest);
+    const dprPage = await dprGuest.newPage();
+    await dprPage.goto(`${origin}/#/share/${seven.token}`, { waitUntil: "domcontentloaded" });
+    await waitForCard(dprPage, seven.token, "DPR 2 card");
+    const dprCard = await readCard(dprPage, cardExpectations(seven));
+    const dprValue = await dprPage.evaluate(() => window.devicePixelRatio);
+    check(dprValue === 2, `DPR fixture did not apply: ${dprValue}`);
+    check(
+      dprCard.natural[0] === 900 && dprCard.natural[1] === 1260,
+      `DPR ${dprValue} PNG is ${dprCard.natural[0]}x${dprCard.natural[1]}, not 900x1260`
+    );
+    assertCardStats(dprCard, "DPR 2 share");
+
+    // Contract edges that the live API cannot produce: zero wins, a long real
+    // name, the historical demo alias and a known-aspect artwork. Every render
+    // goes through the production drawShareCanvas and the same canvas monitor.
+    const syntheticGuest = await newContext({
+      acceptDownloads: true,
+      viewport: { width: 1440, height: 900 },
+      locale: "zh-CN"
+    });
+    await installShareProbe(syntheticGuest);
+    await addTitleAssets(syntheticGuest);
+    const sy = await syntheticGuest.newPage();
+    await sy.goto(`${origin}/#/share/${seven.token}`, { waitUntil: "domcontentloaded" });
+    await waitForCard(sy, seven.token, "synthetic card");
+    const synthetic = await syntheticContract(sy, seven.share);
+    check(synthetic.zero.width === 900 && synthetic.zero.height === 1260, "zero-win card size changed");
+    check(
+      synthetic.zero.texts.filter((text) => text === "0").length === 1,
+      `zero-win card did not draw exactly one real 0: ${synthetic.zero.texts.join(" | ")}`
+    );
+    check(
+      !/统计时间|UTC\+8|名次|RANK AT STATS|Prompt|提示词|版本/i.test(synthetic.zero.texts.join(" | ")),
+      "zero-win card drew rank/time/version text"
+    );
+    check(
+      !synthetic.zero.texts.some((text) => text.includes("2020")) &&
+        !synthetic.zero.texts.some((text) => text.includes("03:04")),
+      "zero-win card drew the snapshot statsAt"
+    );
+    const longBanner = synthetic.long.details.filter(
+      (draw) => draw.align === "center" && draw.y >= 830 && draw.y <= 940
+    );
+    check(longBanner.length >= 1 && longBanner.length <= 2, `long name used ${longBanner.length} banner lines`);
+    check(
+      longBanner.map((draw) => draw.text).join("") === synthetic.longName,
+      `long name was clipped/reordered: ${longBanner.map((draw) => draw.text).join("|")}`
+    );
+    for (const draw of longBanner) {
+      const size = Number.parseFloat((draw.font.match(/(\d+(?:\.\d+)?)px/) ?? [])[1] ?? "0");
+      check(size >= 22, `long name line is only ${size}px`);
+      check(draw.width <= 548.5, `long name line is ${draw.width}px wide`);
+      check(Math.abs(draw.x - 450) <= 0.5, "long name line is not centred");
+      check(
+        draw.y - size * 0.7 >= 838 && draw.y + size * 0.7 <= 932,
+        `long name line escapes the yellow banner at size ${size}`
+      );
+    }
+    check(
+      synthetic.legacy.displayName === "GPT-4.1" && synthetic.legacy.texts.includes("GPT-4.1"),
+      `legacy demo snapshot did not map to the current display name: ${synthetic.legacy.displayName}`
+    );
+    check(
+      !synthetic.legacy.texts.includes("Demo Sample A"),
+      "legacy snapshot exposed its raw placeholder name"
+    );
+    const squareImage = synthetic.square.images.find(
+      (entry) => typeof entry.src === "string" && entry.src.startsWith("data:image/svg+xml")
+    );
+    check(squareImage, "synthetic square artwork was not drawn from its data URL");
+    check(squareImage.args.length === 4, "synthetic square artwork was cropped");
+    const [squareX, squareY, squareWidth, squareHeight] = squareImage.args;
+    check(
+      Math.abs(squareWidth / squareHeight - 1) < 0.01,
+      `synthetic square was stretched in drawImage: ${squareWidth}x${squareHeight}`
+    );
+    check(
+      squareX >= 120 - 0.5 &&
+        squareY >= 438 - 0.5 &&
+        squareX + squareWidth <= 780 + 0.5 &&
+        Math.abs(squareY + squareHeight - 810) <= 0.5,
+      "synthetic square artwork is not fully contained in the ticket stage"
+    );
+    const magentaBox = synthetic.square.magenta.box;
+    check(magentaBox && magentaBox[2] > 100, "synthetic square has no magenta pixels");
+    check(
+      Math.abs(magentaBox[2] - magentaBox[3]) <= 2,
+      `contained square pixels are ${magentaBox[2]}x${magentaBox[3]}, not square`
+    );
+    check(
+      Math.abs(magentaBox[0] + magentaBox[2] / 2 - 450) <= 1 &&
+        Math.abs(magentaBox[1] + magentaBox[3] - 810) <= 1 &&
+        magentaBox[2] < 640,
+      `contained square is off-centre/bottom or stretched: ${JSON.stringify(magentaBox)}`
+    );
+    check(
+      Math.abs(squareWidth - magentaBox[2]) <= 2 && Math.abs(squareHeight - magentaBox[3]) <= 2,
+      "drawn artwork pixels do not match the recorded contained rectangle"
+    );
 
     evidence.share = {
       early,
@@ -1127,11 +1643,20 @@ async page => {
         meta: ready.meta,
         stats: ready.expectedStats,
         previewWidth: ready.previewWidth,
-        labelSizes: ready.labelSizes,
-        minCssSize: ready.minCssSize,
+        winsLabelSize: ready.winsLabelSize,
+        winsValueSize: ready.winsValueSize,
+        nameSize: ready.nameSize,
+        titlePath: ready.titleDraws[0]?.path ?? null,
+        titleArgs: ready.titleDraws[0]?.args ?? null,
+        artArgs: ready.artDraws.find((draw) => draw.path === seven.share.champion.artUrl)?.args ?? null,
         allFontsReady: ready.allFontsReady,
-        handDraws: ready.handDraws,
-        blobs: ready.blobs
+        blobs: ready.blobs,
+        pixels: {
+          title: ready.pixels.title,
+          banner: ready.pixels.banner,
+          wins: ready.pixels.wins,
+          art: ready.pixels.art
+        }
       },
       qr: { ready: qrReady, afterLate: qrAfterLate, english: qrEnglish },
       race: {
@@ -1146,15 +1671,21 @@ async page => {
         hashChanged: english.hash !== ready.hash,
         meta: english.meta,
         previewWidth: english.previewWidth,
-        labelSizes: english.labelSizes,
-        minCssSize: english.minCssSize,
+        winsLabelSize: english.winsLabelSize,
+        winsValueSize: english.winsValueSize,
+        nameSize: english.nameSize,
+        titlePath: english.titleDraws[0]?.path ?? null,
         allFontsReady: english.allFontsReady
       },
       compactPreview: {
         ...compactPreview,
-        minCssSize: compactMinCss,
+        labelCss: compactLabelCss,
+        valueCss: compactValueCss,
+        nameCss: compactNameCss,
         referenceWidth: referencePreviewWidth,
-        referenceMinCss
+        referenceLabelCss,
+        referenceValueCss,
+        referenceNameCss
       },
       download: {
         filename: download.suggestedFilename(),
@@ -1181,6 +1712,41 @@ async page => {
         meta: artRetry.meta,
         stats: artRetry.expectedStats,
         posts: artPosts
+      },
+      titleFailure,
+      titleRetry: {
+        token: titleRetry.token,
+        titlePath: titleRetry.titleDraws[0]?.path ?? null,
+        posts: titlePosts
+      },
+      slowTitle: {
+        early: slowTitleEarly,
+        elapsedMs: slowTitleElapsed,
+        titlePath: slowTitleReady.titleDraws[0]?.path ?? null
+      },
+      dpr2: {
+        dpr: dprValue,
+        natural: dprCard.natural,
+        titlePath: dprCard.titleDraws[0]?.path ?? null
+      },
+      synthetic: {
+        zeroWinsTexts: synthetic.zero.texts,
+        zeroSize: [synthetic.zero.width, synthetic.zero.height],
+        longName: synthetic.longName,
+        longBanner: longBanner.map((draw) => ({
+          text: draw.text,
+          width: draw.width,
+          y: draw.y,
+          font: draw.font
+        })),
+        legacy: {
+          displayName: synthetic.legacy.displayName,
+          texts: synthetic.legacy.texts
+        },
+        square: {
+          drawArgs: squareImage.args,
+          magentaBox
+        }
       }
     };
 
@@ -1303,6 +1869,7 @@ async page => {
     await shareGuest.addCookies([
       { name: "peliarena_device", value: one.device, url: `${origin}/` }
     ]);
+    await addTitleAssets(shareGuest);
     const sp = await shareGuest.newPage();
     const shareRaceErrors = [];
     sp.on("console", (message) => {
