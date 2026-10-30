@@ -988,7 +988,9 @@ function setShareBusy(metaKey) {
   if (shareQrBox) shareQrBox.hidden = true;
   if (shareSaveHint) shareSaveHint.hidden = true;
   setShareDownloadState(false, "share.preparing");
-  if (shareMeta) shareMeta.textContent = t(metaKey);
+  if (shareMeta) {
+    shareMeta.textContent = shareSnapshotMeta(state.shareSnapshot, getLang()) ?? t(metaKey);
+  }
 }
 
 function shareFailureKey(kind) {
@@ -1009,25 +1011,63 @@ function setShareFailure({ kind, token }) {
   if (shareQrBox) shareQrBox.hidden = true;
   if (shareSaveHint) shareSaveHint.hidden = true;
   setShareDownloadState(false, "share.download");
+  const snapshotMeta =
+    state.shareSnapshot && state.shareToken === token
+      ? shareSnapshotMeta(state.shareSnapshot, getLang())
+      : null;
   if (shareMeta) {
-    shareMeta.textContent = t(kind === "fetch" ? "share.unavailable" : "share.prepareFailed");
+    shareMeta.textContent =
+      snapshotMeta ?? t(kind === "fetch" ? "share.unavailable" : "share.prepareFailed");
   }
 }
 
+function shareStatsAtValid(value) {
+  return (
+    typeof value === "string" &&
+    value.trim() !== "" &&
+    !Number.isNaN(Date.parse(value))
+  );
+}
+
+/* A card is only rendered when both facts the page promises are meaningful.
+   In particular, never let formatStatsAt turn null into the 1970 epoch. */
+function shareSnapshotUsable(snapshot) {
+  return (
+    shareStatsAtValid(snapshot?.statsAt) &&
+    Number.isInteger(snapshot?.siteRank) &&
+    snapshot.siteRank >= 1
+  );
+}
+
 /* The page keeps the same snapshot's rank and one full UTC+8 statistics time.
-   The share API only creates snapshots with siteRank >= 1; a missing or
-   out-of-contract value falls back to the explicit dash rather than inventing
-   or normalising a rank. */
+   The share API only creates snapshots with siteRank >= 1; invalid snapshots
+   are rejected before rendering instead of showing a fabricated date or rank. */
 function sharePageMeta(snapshot, lang) {
+  if (!shareStatsAtValid(snapshot?.statsAt)) {
+    throw new ShareRenderError("snapshot", "statsAt is missing or invalid");
+  }
   const rank =
     Number.isInteger(snapshot?.siteRank) && snapshot.siteRank >= 1
       ? String(snapshot.siteRank)
       : t("share.rankNotRecorded", {}, lang);
   return t(
     "share.meta",
-    { rank, statsAt: formatStatsAt(snapshot?.statsAt, lang) },
+    { rank, statsAt: formatStatsAt(snapshot.statsAt, lang) },
     lang
   );
+}
+
+/* While a valid snapshot is already loaded, its rank/time stays readable even
+   if the PNG render is still working or fails. A bad/missing rank or statsAt
+   returns null so the caller keeps its loading/error copy instead of showing a
+   stale snapshot or an invented timestamp. */
+function shareSnapshotMeta(snapshot, lang) {
+  if (!shareSnapshotUsable(snapshot)) return null;
+  try {
+    return sharePageMeta(snapshot, lang);
+  } catch {
+    return null;
+  }
 }
 
 /* The PNG preview is the only share card a screen reader can inspect, so name
@@ -1124,6 +1164,12 @@ async function openShare(token) {
       if (state.route?.name === "share" && state.shareToken === token && state.shareSeq === seq) {
         setShareFailure({ kind: "fetch", token });
       }
+      return;
+    }
+    if (!shareSnapshotUsable(data.share)) {
+      /* Keep the snapshot empty so retry refetches instead of rendering a
+         1970 date or an incomplete card. */
+      setShareFailure({ kind: "snapshot", token });
       return;
     }
     state.shareSnapshot = data.share;
