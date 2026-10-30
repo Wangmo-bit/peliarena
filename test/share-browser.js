@@ -22,9 +22,10 @@
  * round wins plus the static ticket title/brand. The PNG must not draw rank,
  * date/time, prompt version or a duplicate tagline. The real SVG is contained
  * without crop/distortion, long names/zero wins are injected edge cases, the
- * static bilateral ticket titles are loaded with an art-error retry (stubbed
- * here only while the A branch is absent), and QR/download/race/leave/font/art
- * retry guarantees stay in place. The header share-home link is accepted once
+ * static bilateral ticket titles and the single original transparent brand
+ * logo are loaded with an art-error retry (stubbed here only while the A branch
+ * is absent), and QR/download/race/leave/font/art retry guarantees stay in
+ * place. The header share-home link is accepted once
  * the visual branch lands, with the in-page fallback kept for this branch.
  */
 async page => {
@@ -272,14 +273,16 @@ async page => {
     });
   }
 
-  /* The A branch owns the two transparent ticket-title assets. Until they are
-     merged into this worktree, the same URLs are stubbed with a known-aspect
-     SVG so this branch can prove the required load/contain/error/retry paths.
-     Once the real files exist they are used as-is and never overwritten. */
+  /* The A branch owns the two transparent ticket-title assets and the
+     transparent original brand logo. Until they are merged into this worktree,
+     the same URLs are stubbed with known-aspect SVGs so this branch can prove
+     the required load/contain/error/retry paths. Once the real files exist they
+     are used as-is and never overwritten. */
   const titlePaths = {
     zh: "/web/assets/hand/card-title-zh-v19.webp",
     en: "/web/assets/hand/card-title-en-v19.webp"
   };
+  const brandPath = "/web/assets/hand/logo-transparent-v19.webp";
   async function assetExists(pathname) {
     try {
       const response = await fetch(origin + pathname, { method: "HEAD", cache: "no-store" });
@@ -292,6 +295,7 @@ async page => {
     zh: await assetExists(titlePaths.zh),
     en: await assetExists(titlePaths.en)
   };
+  const brandAsset = await assetExists(brandPath);
   function titleStubSvg(lang) {
     const width = lang === "zh" ? 1200 : 1800;
     return (
@@ -299,48 +303,46 @@ async page => {
       `viewBox="0 0 ${width} 600"><rect width="100%" height="100%" fill="#ff00ff"/></svg>`
     );
   }
-  async function addTitleAssets(context, { delayMs = 0, abort = false } = {}) {
-    for (const lang of ["zh", "en"]) {
-      const pathname = titlePaths[lang];
-      if (abort) {
-        await context.route((url) => url.pathname === pathname, (route) => route.abort());
-        continue;
-      }
-      if (titleAssets[lang]) {
-        if (!delayMs) continue;
-        await context.route(
-          (url) => url.pathname === pathname,
-          async (route) => {
-            await sleep(delayMs);
-            await route.continue();
-          }
-        );
-        continue;
-      }
+  const brandStubSvg =
+    '<svg xmlns="http://www.w3.org/2000/svg" width="302" height="90" ' +
+    'viewBox="0 0 302 90"><rect width="100%" height="100%" fill="#ff00ff"/></svg>';
+  async function addStaticAssets(
+    context,
+    { delayMs = 0, titleGate = null, brandGate = null } = {}
+  ) {
+    const register = async (pathname, kind, gate) => {
       await context.route(
         (url) => url.pathname === pathname,
         async (route) => {
+          if (gate?.()) return route.abort();
+          if (kind === "brand" ? brandAsset : titleAssets[kind]) {
+            if (delayMs) await sleep(delayMs);
+            return route.continue();
+          }
           if (delayMs) await sleep(delayMs);
-          await route.fulfill({
+          return route.fulfill({
             status: 200,
             contentType: "image/svg+xml",
-            body: titleStubSvg(lang)
+            body: kind === "brand" ? brandStubSvg : titleStubSvg(kind)
           });
         }
       );
-    }
+    };
+    await register(titlePaths.zh, "zh", titleGate);
+    await register(titlePaths.en, "en", titleGate);
+    await register(brandPath, "brand", brandGate);
   }
 
   const evidence = {
     origin,
     mode: meta.mode,
     versionId,
-    titleAssets: {
-      zh: titleAssets.zh,
-      en: titleAssets.en,
+    staticAssets: {
+      titles: { zh: titleAssets.zh, en: titleAssets.en },
+      brand: brandAsset,
       stubbed: {
-        zh: !titleAssets.zh,
-        en: !titleAssets.en
+        titles: { zh: !titleAssets.zh, en: !titleAssets.en },
+        brand: !brandAsset
       }
     },
     snapshots: {
@@ -371,7 +373,8 @@ async page => {
       roundWins: shareData.roundWins,
       siteRank: shareData.siteRank,
       artPath: new URL(shareData.champion.artUrl, origin).pathname,
-      titlePath: titlePaths[lang]
+      titlePath: titlePaths[lang],
+      brandPath
     };
   }
 
@@ -529,7 +532,7 @@ async page => {
           (entry) => entry.path === snapshot.titlePath
         ),
         brandDraws: (current?.images ?? []).filter(
-          (entry) => entry.path.endsWith("/brand-mark.png")
+          (entry) => entry.path === snapshot.brandPath
         ),
         pixels: {
           title: titlePixels,
@@ -708,10 +711,25 @@ async page => {
       `${label} draws a second text title in addition to the ticket title image`
     );
 
+    check(card.brandDraws.length === 1, `${label} draws the brand logo ${card.brandDraws.length} times`);
+    const brand = card.brandDraws[0];
+    check(brand.args.length === 4, `${label} cropped the brand logo`);
+    const [brandX, brandY, brandWidth, brandHeight] = brand.args;
+    const [brandNaturalWidth, brandNaturalHeight] = brand.natural;
     check(
-      card.brandDraws.length === 1 || texts.includes("Peliarena"),
-      `${label} lost the brand mark and wordmark`
+      brandNaturalWidth > 0 &&
+        brandNaturalHeight > 0 &&
+        Math.abs(brandWidth / brandHeight - brandNaturalWidth / brandNaturalHeight) < 0.01,
+      `${label} brand logo is distorted`
     );
+    check(
+      brandX >= 60 &&
+        brandX + brandWidth <= 280 &&
+        brandY >= 50 &&
+        brandY + brandHeight <= 122,
+      `${label} brand logo is clipped or misplaced`
+    );
+    check(!texts.includes("Peliarena"), `${label} draws a second hand-written brand wordmark`);
 
     const art = card.artDraws.find((draw) => draw.path === expected.artPath);
     check(art, `${label} did not draw the real champion artwork ${expected.artPath}`);
@@ -1024,7 +1042,7 @@ async page => {
       if (request.method() === "POST" && request.url().endsWith("/api/shares")) guestSharePosts += 1;
     });
     await installShareProbe(guest);
-    await addTitleAssets(guest, { delayMs: 2500 });
+    await addStaticAssets(guest, { delayMs: 2500 });
     await g.route("**/*.woff2", async (route) => {
       await sleep(3000);
       await route.continue();
@@ -1291,7 +1309,7 @@ async page => {
     lp.on("request", (request) => {
       if (request.method() === "POST" && request.url().endsWith("/api/shares")) leavePosts += 1;
     });
-    await addTitleAssets(leaveGuest);
+    await addStaticAssets(leaveGuest);
     await lp.route(/\/api\/art\//, async (route) => {
       await sleep(4000);
       await route.continue();
@@ -1369,7 +1387,7 @@ async page => {
       locale: "zh-CN"
     });
     await installShareProbe(fontGuest);
-    await addTitleAssets(fontGuest);
+    await addStaticAssets(fontGuest);
     const fp = await fontGuest.newPage();
     let fontPosts = 0;
     fp.on("request", (request) => {
@@ -1406,7 +1424,7 @@ async page => {
       locale: "zh-CN"
     });
     await installShareProbe(artGuest);
-    await addTitleAssets(artGuest);
+    await addStaticAssets(artGuest);
     const ap = await artGuest.newPage();
     let artPosts = 0;
     ap.on("request", (request) => {
@@ -1448,20 +1466,7 @@ async page => {
     /* A mutable gate lets the same context fail once and then succeed: an
        unroute() of a predicate route is not a stable way to model recovery. */
     let failTitle = true;
-    for (const lang of ["zh", "en"]) {
-      await titleGuest.route(
-        (url) => url.pathname === titlePaths[lang],
-        async (route) => {
-          if (failTitle) return route.abort();
-          if (titleAssets[lang]) return route.continue();
-          return route.fulfill({
-            status: 200,
-            contentType: "image/svg+xml",
-            body: titleStubSvg(lang)
-          });
-        }
-      );
-    }
+    await addStaticAssets(titleGuest, { titleGate: () => failTitle });
     const tp = await titleGuest.newPage();
     let titlePosts = 0;
     tp.on("request", (request) => {
@@ -1492,6 +1497,47 @@ async page => {
     check(titleRetry.titleDraws[0].path === titlePaths.zh, "title retry lost the zh ticket title");
     check(titlePosts === 0, "title retry created a new share");
 
+    /* The required transparent original brand logo is a single image asset:
+       its failure must use the same visible art-error retry, then recover on
+       the same snapshot without a second wordmark or a duplicate logo. */
+    const brandGuest = await newContext({
+      acceptDownloads: true,
+      viewport: { width: 1440, height: 900 },
+      locale: "zh-CN"
+    });
+    await installShareProbe(brandGuest);
+    let failBrand = true;
+    await addStaticAssets(brandGuest, { brandGate: () => failBrand });
+    const bp = await brandGuest.newPage();
+    let brandPosts = 0;
+    bp.on("request", (request) => {
+      if (request.method() === "POST" && request.url().endsWith("/api/shares")) brandPosts += 1;
+    });
+    await bp.goto(`${origin}/#/share/${one.token}`, { waitUntil: "domcontentloaded" });
+    await waitForShareError(bp);
+    const brandFailure = await bp.evaluate(() => ({
+      text: document.querySelector("#share-error-text")?.textContent ?? "",
+      previewHidden: Boolean(document.querySelector("#share-preview")?.hidden),
+      downloadDisabled: Boolean(document.querySelector('[data-action="download-share"]')?.disabled),
+      retryHidden: Boolean(document.querySelector("#share-error-retry")?.hidden)
+    }));
+    check(
+      /(?:作品图|素材|分享图)/.test(brandFailure.text) && /(?:加载|失败|重试)/.test(brandFailure.text),
+      `brand failure text is not the visible asset error: ${brandFailure.text}`
+    );
+    check(brandFailure.previewHidden, "a brand-logo failure must not publish a partial card");
+    check(brandFailure.downloadDisabled, "download must stay disabled after a brand-logo failure");
+    check(!brandFailure.retryHidden, "a brand-logo failure must offer the real retry");
+    failBrand = false;
+    await bp.click("#share-error-retry");
+    await waitForCard(bp, one.token, "brand retry card");
+    const brandRetry = await readCard(bp, cardExpectations(one));
+    check(brandRetry.token === one.token, "brand retry left the snapshot");
+    assertShareMeta(brandRetry, "brand retry share");
+    assertCardStats(brandRetry, "brand retry share");
+    check(brandRetry.brandDraws[0].path === brandPath, "brand retry lost the transparent logo");
+    check(brandPosts === 0, "brand retry created a new share");
+
     // A slow title image must keep the pending state (no partial canvas) and
     // still publish the real card when the asset arrives.
     const slowTitleGuest = await newContext({
@@ -1500,7 +1546,7 @@ async page => {
       locale: "zh-CN"
     });
     await installShareProbe(slowTitleGuest);
-    await addTitleAssets(slowTitleGuest, { delayMs: 2500 });
+    await addStaticAssets(slowTitleGuest, { delayMs: 2500 });
     const stp = await slowTitleGuest.newPage();
     await stp.goto(`${origin}/#/share/${one.token}`, { waitUntil: "domcontentloaded" });
     await sleep(600);
@@ -1532,7 +1578,7 @@ async page => {
       locale: "zh-CN"
     });
     await installShareProbe(dprGuest);
-    await addTitleAssets(dprGuest);
+    await addStaticAssets(dprGuest);
     const dprPage = await dprGuest.newPage();
     await dprPage.goto(`${origin}/#/share/${seven.token}`, { waitUntil: "domcontentloaded" });
     await waitForCard(dprPage, seven.token, "DPR 2 card");
@@ -1554,7 +1600,7 @@ async page => {
       locale: "zh-CN"
     });
     await installShareProbe(syntheticGuest);
-    await addTitleAssets(syntheticGuest);
+    await addStaticAssets(syntheticGuest);
     const sy = await syntheticGuest.newPage();
     await sy.goto(`${origin}/#/share/${seven.token}`, { waitUntil: "domcontentloaded" });
     await waitForCard(sy, seven.token, "synthetic card");
@@ -1648,6 +1694,8 @@ async page => {
         nameSize: ready.nameSize,
         titlePath: ready.titleDraws[0]?.path ?? null,
         titleArgs: ready.titleDraws[0]?.args ?? null,
+        brandPath: ready.brandDraws[0]?.path ?? null,
+        brandArgs: ready.brandDraws[0]?.args ?? null,
         artArgs: ready.artDraws.find((draw) => draw.path === seven.share.champion.artUrl)?.args ?? null,
         allFontsReady: ready.allFontsReady,
         blobs: ready.blobs,
@@ -1719,6 +1767,12 @@ async page => {
         titlePath: titleRetry.titleDraws[0]?.path ?? null,
         posts: titlePosts
       },
+      brandFailure,
+      brandRetry: {
+        token: brandRetry.token,
+        brandPath: brandRetry.brandDraws[0]?.path ?? null,
+        posts: brandPosts
+      },
       slowTitle: {
         early: slowTitleEarly,
         elapsedMs: slowTitleElapsed,
@@ -1727,7 +1781,8 @@ async page => {
       dpr2: {
         dpr: dprValue,
         natural: dprCard.natural,
-        titlePath: dprCard.titleDraws[0]?.path ?? null
+        titlePath: dprCard.titleDraws[0]?.path ?? null,
+        brandPath: dprCard.brandDraws[0]?.path ?? null
       },
       synthetic: {
         zeroWinsTexts: synthetic.zero.texts,
@@ -1869,7 +1924,7 @@ async page => {
     await shareGuest.addCookies([
       { name: "peliarena_device", value: one.device, url: `${origin}/` }
     ]);
-    await addTitleAssets(shareGuest);
+    await addStaticAssets(shareGuest);
     const sp = await shareGuest.newPage();
     const shareRaceErrors = [];
     sp.on("console", (message) => {

@@ -6,8 +6,8 @@
    real catalogue SVG (contained, never redrawn), the real display name and the
    real round wins. Rank, statistics time, prompt version and taglines stay on
    the page DOM, not in the image. The static Chinese/English ticket title is a
-   required asset; a missing title surfaces the existing visible art-error
-   retry. Only the optional brand mark has a readable wordmark fallback. */
+   required asset; a missing title or brand logo surfaces the existing visible
+   art-error retry. */
 
 import qrcode from "/web/vendor/qrcode.mjs";
 import { artworkUrl } from "./ui.mjs";
@@ -28,7 +28,7 @@ const TICKET = Object.freeze({
   notchRadius: 26,
   insetNotchRadius: 17
 });
-const LOGO_BOX = Object.freeze({ x: 66, y: 62, width: 192, height: 58 });
+const BRAND_BOX = Object.freeze({ x: 66, y: 58, width: 190, height: 56 });
 const TITLE_BOX = Object.freeze({ x: 120, y: 116, width: 660, height: 306 });
 const ART_BOX = Object.freeze({ x: 120, y: 438, width: 660, height: 372 });
 const BANNER = Object.freeze({
@@ -45,7 +45,7 @@ const TITLE_ASSETS = Object.freeze({
   zh: "/web/assets/hand/card-title-zh-v19.webp",
   en: "/web/assets/hand/card-title-en-v19.webp"
 });
-const BRAND_MARK_ASSET = "/web/assets/hand/brand-mark.png";
+const BRAND_ASSET = "/web/assets/hand/logo-transparent-v19.webp";
 
 export class ShareRenderError extends Error {
   constructor(kind, message) {
@@ -184,17 +184,6 @@ async function loadArt(src) {
   }
   imageCache.set(resolved, image);
   return image;
-}
-
-/* Decorative assets may be absent during a branch merge or after a transient
-   network failure. Their failure must not hide the real winner, so the card
-   falls back to readable text instead of failing the whole render. */
-async function loadOptionalArt(src) {
-  try {
-    return await loadArt(src);
-  } catch {
-    return null;
-  }
 }
 
 function statsParts(iso, lang) {
@@ -636,9 +625,9 @@ async function ensureHandFont(sampleText) {
 /**
  * Draw the immutable snapshot into an offscreen canvas. The caller owns the
  * canvas and only publishes the resulting PNG once this promise resolves.
- * Font, champion-artwork and required ticket-title failures reject instead of
- * drawing a placeholder card; the caller shows the existing retry. Only the
- * optional brand mark may fall back to its readable wordmark.
+ * Font, champion-artwork, required ticket-title and required brand-logo
+ * failures reject instead of drawing a placeholder card; the caller shows the
+ * existing retry.
  */
 export async function drawShareCanvas(canvas, snapshot, token, { t, lang = "zh" } = {}) {
   if (!snapshot?.champion) throw new ShareRenderError("snapshot", "snapshot has no champion");
@@ -649,19 +638,19 @@ export async function drawShareCanvas(canvas, snapshot, token, { t, lang = "zh" 
   const winsLabel = translate("share.roundWins", {}, lang);
   const name = displayChampionName(snapshot.champion.name, { mode: snapshot.mode });
 
-  /* Chinese needs the hand face for the fallback title (and for the same
-     preloaded typography the page uses); English uses the readable body face.
-     Waiting for it keeps slow-font/failed-font retries honest even when the
-     optional title image is available. */
-  const hand = englishCard
-    ? null
-    : await ensureHandFont([cardTitle, winsLabel, name].join(" "));
+  /* The page's hand-drawn face remains the established Chinese typography
+     preflight: a slow/broken woff2 must surface the existing retry instead of
+     publishing a card while the page's hand assets are unavailable. The ticket
+     lettering itself is a static A asset, so English does not need this gate. */
+  if (!englishCard) {
+    await ensureHandFont([cardTitle, winsLabel, name].join(" "));
+  }
 
-  const [brandMark, titleAsset, art] = await Promise.all([
-    loadOptionalArt(BRAND_MARK_ASSET),
-    /* The static ticket title is a required title asset: a missing or broken
-       file must surface the existing visible error/retry path instead of a
-       silently untitled card. */
+  const [brandLogo, titleAsset, art] = await Promise.all([
+    /* Required assets: a missing/broken brand or title must surface the
+       existing visible error/retry path instead of a silently unbranded or
+       untitled card. */
+    loadArt(BRAND_ASSET),
     loadArt(TITLE_ASSETS[englishCard ? "en" : "zh"]),
     loadArt(snapshot.champion.artUrl)
   ]);
@@ -734,19 +723,16 @@ export async function drawShareCanvas(canvas, snapshot, token, { t, lang = "zh" 
   ctx.stroke();
   ctx.setLineDash([]);
 
-  // Brand lockup (one only): the transparent pelican mark plus its wordmark.
-  // The opaque logo.webp carries a flat paper background, so the card uses the
-  // independent transparent mark here and keeps the brand area clean on the
-  // warm ticket paper.
-  if (brandMark) {
-    const rect = containRect(brandMark, LOGO_BOX.x, LOGO_BOX.y - 1, 108, 60);
-    drawImageRect(ctx, brandMark, rect);
-  }
-  ctx.fillStyle = ink;
-  ctx.font = `700 27px ${body}`;
-  ctx.fillText("Peliarena", 182, 105);
-  drawConfettiDash(ctx, 330, 96, -0.5, 24, yellow);
-  drawConfettiDash(ctx, 356, 108, 0.55, 16, blue);
+  // Brand logo (one only): A's original transparent wordmark + pelican lockup.
+  // No second hand-written wordmark, no duplicate mark and no paper patch.
+  const brandRect = containRect(
+    brandLogo,
+    BRAND_BOX.x,
+    BRAND_BOX.y,
+    BRAND_BOX.width,
+    BRAND_BOX.height
+  );
+  drawImageRect(ctx, brandLogo, brandRect);
 
   // Static ticket title. It carries only lettering/crown/sparks; the champion
   // artwork, name and wins are always drawn separately from the snapshot.
