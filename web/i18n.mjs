@@ -142,7 +142,7 @@ const messages = {
     "share.cardTitleLine1": "我的",
     "share.cardTitleLine2": "擂主",
     "share.cardTagline": "骑出想象，抽出惊喜！",
-    "share.roundWins": "本轮战绩",
+    "share.roundWins": "本轮胜场",
     "share.siteRank": "统计时名次",
     "share.statsAt": "统计时间 · UTC+8",
     "share.scan": "扫码保存到手机",
