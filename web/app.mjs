@@ -2,7 +2,7 @@
    deliberately small result placeholder. P3 owns the full result/share UI;
    unfinished routes stay explicit placeholders rather than fake data. */
 
-import { initI18n, onLangChange, t, getLang } from "./i18n.mjs";
+import { initI18n, onLangChange, t, getLang, translatePrompt } from "./i18n.mjs";
 import {
   createSession,
   createShare,
@@ -94,7 +94,6 @@ const loadingErrorText = $("#loading-error-text");
 const promptDialog = $("#prompt-dialog");
 const entryDialog = $("#entry-dialog");
 const promptText = $("#prompt-text");
-const promptNote = $("#prompt-note");
 const shareCard = $("#share-card");
 const sharePreview = $("#share-preview");
 const sharePending = $("#share-pending");
@@ -517,16 +516,42 @@ function syncMusicConfig() {
   applyAudioConfig(state.meta?.config?.music ?? null);
 }
 
+const PROMPT_NOTE_ID = "prompt-translation-note";
+
+/* The prompt dialog markup has no note slot by design, so create one once and
+   reuse it across language switches, closes and reopens. It is not focusable,
+   which keeps dialog focus on the existing close/copy controls. */
+function promptNoteNode() {
+  let note = document.getElementById(PROMPT_NOTE_ID);
+  if (!(note instanceof HTMLElement) && promptText instanceof HTMLTextAreaElement) {
+    note = document.createElement("p");
+    note.id = PROMPT_NOTE_ID;
+    note.className = "prompt__meta prompt__translation-note";
+    note.hidden = true;
+    promptText.after(note);
+  }
+  return note instanceof HTMLElement ? note : null;
+}
+
 function renderPrompt() {
   hideLegacyVersionPanels();
   if (!(promptText instanceof HTMLTextAreaElement)) return;
   const version = currentVersion();
-  promptText.value = version?.prompt ?? "";
-  if (promptNote) {
-    const note = state.meta?.mode === "live" ? t("prompt.liveNote") : "";
-    promptNote.textContent = note;
-    promptNote.hidden = !note;
+  const prompt = translatePrompt(version?.prompt ?? "", getLang());
+  promptText.value = prompt.text;
+  const liveNote = state.meta?.mode === "live" ? t("prompt.liveNote") : "";
+  const translationNote =
+    getLang() === "en"
+      ? t(prompt.hasTranslation ? "prompt.translationNote" : "prompt.untranslatedNote")
+      : "";
+  const noteText = [translationNote, liveNote].filter(Boolean).join(" ");
+  const note = promptNoteNode();
+  if (note) {
+    note.textContent = noteText;
+    note.hidden = !noteText;
   }
+  if (note && translationNote) promptText.setAttribute("aria-describedby", note.id);
+  else promptText.removeAttribute("aria-describedby");
 }
 
 async function openPromptDialog(trigger = null) {
@@ -557,6 +582,11 @@ async function copyPrompt() {
     }
   }
   if (!copied) {
+    /* The async clipboard attempt may have lost the selection; reselect the
+       exact text that is on screen before the in-page fallback. */
+    promptText.focus();
+    promptText.select();
+    promptText.setSelectionRange(0, promptText.value.length);
     try {
       copied = document.execCommand("copy");
     } catch {
@@ -958,7 +988,23 @@ function setShareFailure({ kind, token }) {
   }
 }
 
+/* The page keeps the same snapshot's rank and one full UTC+8 statistics time.
+   Rank 0 is a legal server value in principle, so only a non-number falls back
+   to the explicit not-recorded dash instead of being invented. */
+function sharePageMeta(snapshot, lang) {
+  const rank =
+    typeof snapshot?.siteRank === "number" && Number.isFinite(snapshot.siteRank)
+      ? String(snapshot.siteRank)
+      : t("share.rankNotRecorded", {}, lang);
+  return t(
+    "share.meta",
+    { rank, statsAt: formatStatsAt(snapshot?.statsAt, lang) },
+    lang
+  );
+}
+
 function publishShare(result, anchor) {
+  const pageMeta = sharePageMeta(anchor.snapshot, anchor.lang);
   if (state.shareOutput?.url) URL.revokeObjectURL(state.shareOutput.url);
   const url = URL.createObjectURL(result.blob);
   state.shareOutput = {
@@ -987,13 +1033,7 @@ function publishShare(result, anchor) {
   if (sharePending) sharePending.hidden = true;
   if (shareCard) shareCard.setAttribute("aria-busy", "false");
   setShareDownloadState(true, "share.download");
-  if (shareMeta) {
-    shareMeta.textContent = t(
-      "share.meta",
-      { statsAt: formatStatsAt(anchor.snapshot.statsAt, anchor.lang) },
-      anchor.lang
-    );
-  }
+  if (shareMeta) shareMeta.textContent = pageMeta;
 }
 
 function startShareRender({ token, snapshot, seq, lang = getLang() }) {
