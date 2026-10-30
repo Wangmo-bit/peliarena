@@ -5,7 +5,7 @@
 ## 1. 人类意图与视觉原则
 
 - 领域：鹈鹕骑行、盲选、守擂、骑行票券、手绘俱乐部。保持既有纸蓝底、深海军蓝墨线、皇家蓝操作色、阳光黄色笔触及原有留白与token；按钮、数值和正文的**可读性第一**。手绘的重心是标题、票券印章和轻量图标，而不是让动态数据变成装饰。
-- 分享图3个设计候选中用户选**方案2：骑行票券**（`.qa/r3-share-concepts/02-ticket.png`, SHA-256 `0970bd2c9b8d489714d7bbdedad3cfd80ddbf1f30e6b1916ce4629cfd178a4af`）。它是示意：用票券外轮廓、微手绘虚线、标题、居中的真实选手、黄底模型名与独立胜场标签形成清楚层级；适度减少装饰。截图中生成的鹈鹕/模型名/1胜仅为视觉示例，**禁止整图截图、伪造结果或重绘实际参赛SVG**。实际页面/导出PNG必须按历史快照逐次动态组合真实原SVG、展示名与本轮真实胜场。
+- 分享图3个设计候选中用户选**方案2：骑行票券**（`.qa/r3-share-concepts/02-ticket.png`, SHA-256 `0970bd2c9b8d489714d7bbdedad3cfd80ddbf1f30e6b1916ce4629cfd178a4af`）。它是示意：用票券外轮廓、微手绘虚线、标题、居中的真实选手、黄底模型名与独立胜场标签形成清楚层级；适度减少装饰。截图中生成的鹈鹕/模型名/1胜仅为视觉示例，**禁止整图截图、伪造结果或重绘实际参赛SVG**。实际页面/导出PNG必须按历史快照逐次动态组合真实原SVG、展示名与本轮真实胜场。为忠实票券手写标题，可独立加载中英透明标题素材（仅静态文字/皇冠，不含作品或数据），图片失效要可靠重试或显示可读文本。
 - 首页、分享页英文标题需与中文一样有活力、保持正确拼写与阅读性；同类英文榜单/结果标题也做一致性处理，规则/提示词/详情标题不强行使用难辨字体。仅标题允许独立艺术字图；页面、按钮、模型名、数值、交互与动态内容仍为DOM/Canvas。提供屏幕阅读器文本与素材失败时有可读文本回退；不能只把整张页面截成图片。中英不同语言版比例和位置保持接近。
 - User-generated visual inputs：主标题 `.qa/r3-generated/home-en.png`（源SHA `6c88b7c27eaf14a0edcdee068bfd9e1b0b8cffdc634e1a8c485ea452dc2acd82`）；分享 `.qa/r3-generated/share-en-v2.png`（`8d3eb05873e5d4e3989b72beb8ad6f805a1e1270f9ad3b2b2d34d0ea3d63254d`）；榜单 `.qa/r3-generated/board-en.png`（`d95ac8c2a90a8d601ba758afc36e0efa4df78082c575b0a2b00d23200b424fec`）；结果 `.qa/r3-generated/result-en.png`（`345c24609ca661d9ab41b8d32618693791548dafbc37aae47e93d71144d9b6cd`，图中文字为“Champion revealed!”）；第四条图标母版 `.qa/r3-generated/rule4-icons.png`（`bd6ca72bd3ff868119ad018b442673efd646241c246071abd98e65007923294b`）。素材由Codex图像工具依用户参考图生成；可对透明边距和文件尺寸进行有限生产处理，保留原始源文件、禁止裁断笔画。细节/许可和转换方式须记入`web/assets/LICENSES.md`，不臆称第三方授权。
 
@@ -20,7 +20,7 @@
 
 ## 3. 分工与文件域
 
-- A（视觉UI）仅`web/index.html`, `web/styles/{components,pages,tokens}.css`, `web/assets/hand/`下**新**`title-en-v19.webp`, `share-title-en-v19.webp`, `ranking-title-en-v19.webp`, `result-title-en-v19.webp`, `feedback-4-v19.webp`, `feedback-bulb-v19.webp`，及`web/assets/LICENSES.md`, `test/css.test.mjs`。不要动app/i18n/share或data/server。现有PNG/字标/插画保留，必要时加新URL版本防缓存。
+- A（视觉UI）仅`web/index.html`, `web/styles/{components,pages,tokens}.css`, `web/assets/hand/`下**新**`title-en-v19.webp`, `share-title-en-v19.webp`, `ranking-title-en-v19.webp`, `result-title-en-v19.webp`, `feedback-4-v19.webp`, `feedback-bulb-v19.webp`，另增`card-title-zh-v19.webp`与`card-title-en-v19.webp`两个独立透明票券标题（源文件`.qa/r3-generated/card-title-zh.png` SHA-256 `75210c37847f8a286518afede4c3c4edae3cf9cd595c4735e0469d7f073c423a`、`card-title-en.png` SHA-256 `63e69dddbcc33c1f5d961061a6c5a982abd866ccea390fa9d4f6fbb892e7b60f`），及`web/assets/LICENSES.md`, `test/css.test.mjs`。不要动app/i18n/share或data/server。现有PNG/字标/插画保留，必要时加新URL版本防缓存。
 - B（行为文案）仅`web/app.mjs`, `web/i18n.mjs`, `test/feedback-browser.js`。负责本节1的安全翻译+复制/未知回退、英文标题copy与图字一致、页面share meta同时提供`rank`及完整时间、图卡可复用`share.cardTitle`=`我的擂主`/`MY CHAMPION`及现有`share.roundWins`等key；保留异步防串图、原始JSON、QR和故障分支，不碰HTML/CSS/share.mjs。
 - C（分享Canvas）仅`web/share.mjs`, `test/share-browser.js`，依所选票券视觉实现动态绘制；与B约定沿用`share.cardTitle`和`share.roundWins` keys，不自己改i18n。保留二维码真实可解、Blob下载一致、慢图/字体失败可重试、并发/离页无幽灵与旧快照安全负例，测试应按用户新批准的图片字段契约替换，不能单纯删断言。不能依赖A/B未合入的工作树，可用测试stub；合流后再真实验收。
 - 各自worktree分支实现、提交且自测，Lead在新整合worktree合入；不得碰18766、用户SQLite、DSH，所有browser test用隔离DB/port0。
