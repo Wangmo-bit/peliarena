@@ -28,6 +28,8 @@
 .site-tools {
   display: flex;
   align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
   gap: var(--space-sm);
 }
 
@@ -62,13 +64,6 @@
   border-radius: var(--radius-pill);
   background-color: var(--color-blue);
   transform: rotate(-1.2deg);
-}
-
-.lang-switch__divider {
-  width: var(--border-hairline);
-  height: var(--size-icon-md);
-  background-color: var(--color-line-strong);
-  opacity: var(--opacity-muted);
 }
 
 .music-toggle {
@@ -368,9 +363,7 @@
   max-height: calc(100svh - (2 * var(--size-gutter-phone)));
   overflow: auto;
   padding: var(--space-2xl) var(--space-xl) var(--space-xl);
-  border: 0;
-  outline: var(--border-hairline) solid var(--color-line-strong);
-  outline-offset: calc(-1 * var(--space-xs));
+  border: var(--border-hairline) solid var(--color-line-strong);
   border-radius: var(--radius-sketch-lg);
   background-color: var(--color-paper-raised);
   box-shadow: var(--shadow-dialog);

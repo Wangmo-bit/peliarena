@@ -36,8 +36,10 @@ text remain real DOM/canvas content.
 | `prompt-title.webp` | `desktop/11-统一提示词.png` | 310, 170, 1215, 335 | prompt dialog H2 |
 
 The visible H1/H2 always keeps an accessible text alternative (the real title
-copy); as of v1.8, English uses readable body text rather than the bundled hand
-font or an extra generated image.
+copy). As of v1.8 English dialog and running copy used readable body text rather
+than the bundled hand font; v1.9 replaces only the four English page-title
+lockups (home, leaderboard, result, share) with the independent generated
+lettering described below. Dialog titles in English remain readable DOM text.
 
 ### v1.8 complete pelican mark, favicon and rule-4 numeral
 
@@ -69,6 +71,82 @@ These three assets are project-owned derivations; the original review render and
   `aria-hidden="true"`); the rule text remains real DOM copy.
   - `feedback-4.png` SHA-256: `7fbfa9ef293328d7d8b3e6112f315615a1ed88f26c8b076cd25c4fdfc2906205`
 
+
+### v1.13 transparent share-card wordmark
+
+`logo-transparent-v19.webp` (302 × 90, RGBA, transparent) is a production
+transparency of the existing project-owned wordmark, not a redraw. It keeps the
+complete existing mark in its original order and proportions: the “Peliarena”
+lettering, the pelican head and the three yellow dashes. The original
+`web/assets/hand/logo.webp` is unchanged and still used by the site header.
+
+- Source: `web/assets/hand/logo.webp` (302 × 90, paper background), SHA-256
+  `ea5c8febdf39f32b429cea7d882fc3f4091e57e5932b05193b8880d686ac8acd`
+- Output: `web/assets/hand/logo-transparent-v19.webp` (302 × 90), SHA-256
+  `3e62753a96f76fcec7be2ccaea64c8b448a760da0c60754daf6bcc161c356704`
+- Processing: the paper background was estimated from the corner median
+  (246, 250, 253); each pixel was projected onto the two existing ink colours
+  (navy `22,48,88` and yellow `253,198,70`) against that background to recover a
+  soft alpha and the pure ink colour, then isolated faint compression specks
+  with no stroke neighbour within 2px were cleared. The full 302 × 90 canvas is
+  kept, no crop, no resampling, no redraw and no colour replacement; the
+  transparent file is lossless WebP. Visible content remains at the source
+  alpha bounds (24, 6, 302, 68).
+- Use: the share-card branch draws this one real logo with `contain` on the
+  ticket. It is not a new brand mark and not a substitute for the header logo.
+
+### v1.9 generated English page titles and fourth-rule icons
+
+These eleven files are production derivations of image-tool artwork generated
+for this project on 2026-10-30 from the user's approved references. The
+generating model/service and prompt are not recorded in the supplied files, so
+no specific model claim is made. The source PNGs stay outside this repo in
+`/srv/data/projects/pelican-battle/.qa/r3-generated/`; only the cropped,
+optimised WebP files below are shipped. Licence status: AI-generated
+project-owned artwork for the internal preview. No third-party licence and
+**no CC0 claim** is made.
+
+Processing (all files): alpha-trim to the first pixel with alpha > 8 (so no
+painted stroke is cut), add 1.5% transparent padding, downscale with Lanczos to
+the production width, convert to lossy WebP quality 92 with alpha (method 6).
+The icons use the same 6%-padded 160 × 160 square treatment as the v1.7 icon
+set. Text is checked at real display sizes; the images contain only lettering,
+crown/brush marks and, for the fourth rule, the numeral and bulb. They contain
+no work artwork, model name, rank, win count, date or other data.
+
+| Output | Source (SHA-256 of source) | Alpha trim box (x0, y0, x1, y1) | Output size | Output SHA-256 | Use |
+|---|---|---|---|---|---|
+| `title-en-v19.webp` | `home-en.png` (`6c88b7c27eaf14a0edcdee068bfd9e1b0b8cffdc634e1a8c485ea452dc2acd82`) | 35, 64, 2144, 680 | 1600 × 500 | `2d7ce92d1082469ded5b436b50032d8dc5cc8169f6f3c52cdf934ed25af6321e` | home H1 in English |
+| `share-title-en-v19.webp` | `share-en-v2.png` (`8d3eb05873e5d4e3989b72beb8ad6f805a1e1270f9ad3b2b2d34d0ea3d63254d`) | 105, 117, 1903, 709 | 1600 × 557 | `d4f8abe013f2e33b23bed2a61da885ea0c3535dc7271d902823e65a43c9f0501` | share H1 in English (desktop and phone) |
+| `ranking-title-en-v19.webp` | `board-en.png` (`d95ac8c2a90a8d601ba758afc36e0efa4df78082c575b0a2b00d23200b424fec`) | 41, 153, 2149, 573 | 1600 × 355 | `c6e867264eb3461c7543fc0879acf18925da000fc2b1708aad26a842c9d5e530` | leaderboard H1 in English |
+| `result-title-en-v19.webp` | `result-en.png` (`345c24609ca661d9ab41b8d32618693791548dafbc37aae47e93d71144d9b6cd`) | 30, 248, 2151, 572 | 1600 × 283 | `57c597d53bb9519be8320ed9c6b9c27d04bfb1d07a67eb5924541ed467431836` | result H1 in English; picture text “Champion revealed!” |
+| `card-title-zh-v19.webp` | `card-title-zh.png` (`75210c37847f8a286518afede4c3c4edae3cf9cd595c4735e0469d7f073c423a`) | 60, 90, 1722, 824 | 1200 × 549 | `667ac2bcaa35b6d810ab30e0fa57b738d6599d0fbb8a705249df83f07c6fc0a1` | static “我的擂主” lettering for the share ticket |
+| `card-title-en-v19.webp` | `card-title-en.png` (`63e69dddbcc33c1f5d961061a6c5a982abd866ccea390fa9d4f6fbb892e7b60f`) | 67, 68, 2123, 687 | 1600 × 513 | `c3f6befb6e8b51784dbb5a258ece6f67261bd840b83ade863ff248f633deaffa` | static “MY CHAMPION” lettering for the share ticket; matching `share.cardTitle` English key |
+| `feedback-4-v19.webp` | `rule4-icons.png` (`bd6ca72bd3ff868119ad018b442673efd646241c246071abd98e65007923294b`), left icon crop 191, 83, 910, 732 then trim 10, 10, 709, 639 | 201, 93, 899, 721 | 160 × 160 | `fa6540f53863ba7e74786d85bcd89d6af5923588be994ac03d2ce68a683ea853` | fourth-rule numeral (replaces the locally composed `feedback-4.png` in the live rule list) |
+| `feedback-bulb-v19.webp` | `rule4-icons.png`, right icon crop 1121, 36, 1800, 736 then trim 10, 10, 669, 690 | 1131, 46, 1789, 725 | 160 × 160 | `e627ab2a41110cf7306c095af2cab1b102b380953aa873349563135794fd102e` | fourth-rule bulb (replaces the thin SVG bulb in the live rule list) |
+
+The fourth-rule source sheet contains two independent icons. They were split
+before trimming so each becomes its own transparent square; no source icon is
+cut or re-drawn, and the first three rule icons/prompt/hand/trophy assets are
+unchanged. The numeral is kept visually distinct from “9” by the open top-left
+and the separate cross-stroke, and both icons use the same ink blue, royal blue,
+yellow and pale-blue wash family as the v1.7 set.
+
+The four page-title images are decorative lettering for real headings: each
+`<img>` has an alt string matching its visible words (the matching English copy
+keys are `home.titleEn`, `leaderboard.title`, `result.title` and
+`share.titleDesktop`). The supplied board artwork reads **“Pelican leaderboard”**
+with a lower-case l; the project Lead accepted that source spelling as the
+image/alt copy on 2026-10-30 rather than retouching the generated lettering.
+`web/title-fallback.mjs` watches these four images. A healthy image keeps its
+alt as the only H1 accessible name while the DOM fallback stays hidden; a
+failed request hides the broken image and reveals the real DOM text instead
+(the home has its own fallback span, the other three reuse `.art-title__text`).
+The English dialog titles and all running copy stay real DOM text. The two ticket
+title files are static lettering only and are drawn into the dynamic share
+canvas by the share-code branch, which must keep a readable text fallback if
+they cannot be loaded; they are never screenshots of a whole share card and
+carry no pelican, model name, win count or other data.
 
 ## AI-generated feedback icons (v1.7)
 

@@ -6,6 +6,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import path from "node:path";
 import { readFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { PNG } from "pngjs";
 import {
@@ -152,7 +153,7 @@ test("shared dialog keeps the approved cool paper frame and centred action", asy
   assert.match(tokens, /--size-dialog-action-rule:\s*15rem/);
   assert.match(
     components,
-    /\.dialog__paper\s*\{[\s\S]*?outline:\s*var\(--border-hairline\) solid var\(--color-line-strong\)/
+    /\.dialog__paper\s*\{[\s\S]*?border:\s*var\(--border-hairline\) solid var\(--color-line-strong\)/
   );
   assert.match(
     components,
@@ -301,6 +302,36 @@ function alphaBox(png) {
   return { left, top, right, bottom, width: right - left + 1, height: bottom - top + 1, opaque };
 }
 
+async function readWebp(relative) {
+  const bytes = await readFile(path.join(ROOT, relative));
+  assert.equal(bytes.subarray(0, 4).toString(), "RIFF", `${relative} is not a RIFF file`);
+  assert.equal(bytes.subarray(8, 12).toString(), "WEBP", `${relative} is not a WebP`);
+  let offset = 12;
+  let width = 0;
+  let height = 0;
+  let alpha = false;
+  while (offset + 8 <= bytes.length) {
+    const fourcc = bytes.subarray(offset, offset + 4).toString("latin1");
+    const size = bytes.readUInt32LE(offset + 4);
+    const payload = bytes.subarray(offset + 8, offset + 8 + size);
+    if (fourcc === "VP8X") {
+      alpha = Boolean(payload[0] & 0x10) || alpha;
+      width = 1 + payload.readUIntLE(4, 3);
+      height = 1 + payload.readUIntLE(7, 3);
+    }
+    if (fourcc === "VP8L" && payload.length >= 5) {
+      const bits = payload.readUInt32LE(1);
+      width = 1 + (bits & 0x3fff);
+      height = 1 + ((bits >>> 14) & 0x3fff);
+      alpha = Boolean((bits >>> 28) & 1) || alpha;
+    }
+    if (fourcc === "ALPH") alpha = true;
+    offset += 8 + size + (size & 1);
+  }
+  assert.ok(width > 0 && height > 0, `${relative} has no decodable canvas size`);
+  return { bytes, width, height, alpha };
+}
+
 test("v1.8 favicon is the complete transparent pelican mark and the footer uses it unclipped", async () => {
   const html = await readFile(path.join(ROOT, "web/index.html"), "utf8");
   const components = await readFile(path.join(ROOT, "web/styles/components.css"), "utf8");
@@ -376,7 +407,7 @@ test("v1.8 music toggle centres and fills the track while keeping the real two-s
   assert.match(reduced, /transition:\s*none/);
 });
 
-test("v1.8 four dialogs share one paper with no outer border but keep the inner outline and close target", async () => {
+test("v1.10 four dialogs expose exactly one real paper edge with no inner outline", async () => {
   const html = await readFile(path.join(ROOT, "web/index.html"), "utf8");
   const components = await readFile(path.join(ROOT, "web/styles/components.css"), "utf8");
   const base = await readFile(path.join(ROOT, "web/styles/base.css"), "utf8");
@@ -393,10 +424,10 @@ test("v1.8 four dialogs share one paper with no outer border but keep the inner 
   assert.equal((html.match(/class="dialog__paper(?:\s|")/g) ?? []).length, 4);
 
   const paper = ruleBody(components, ".dialog__paper");
-  assert.match(paper, /border:\s*0/);
-  assert.doesNotMatch(paper, /border:\s*var\(--border-ink\)/);
-  assert.match(paper, /outline:\s*var\(--border-hairline\) solid var\(--color-line-strong\)/);
-  assert.match(paper, /outline-offset:\s*calc\(-1 \* var\(--space-xs\)\)/);
+  assert.match(paper, /border:\s*var\(--border-hairline\) solid var\(--color-line-strong\)/);
+  assert.doesNotMatch(paper, /outline/);
+  assert.doesNotMatch(paper, /outline-offset/);
+  assert.doesNotMatch(components, /outline-offset:\s*calc\(-1 \* var\(--space-xs\)\)/);
   assert.match(paper, /overflow:\s*auto/);
   assert.match(paper, /max-height:\s*calc\(100svh - \(2 \* var\(--size-gutter-phone\)\)\)/);
   assert.match(paper, /background-color:\s*var\(--color-paper-raised\)/);
@@ -435,12 +466,20 @@ test("v1.8 rules add the fourth anonymity rule and keep the first three unchange
   assert.doesNotMatch(html, /data-i18n="rules\.tip"/);
   assert.doesNotMatch(html, /对战中不显示模型名称/);
 
-  assert.match(html, /<img src="\/web\/assets\/hand\/feedback-4\.png" width="160" height="160" alt="">/);
-  const four = await readPng("web/assets/hand/feedback-4.png");
+  assert.match(
+    html,
+    /<img src="\/web\/assets\/hand\/feedback-4-v19\.webp" width="160" height="160" alt="">/
+  );
+  assert.match(
+    html,
+    /<img class="rule-row__icon" src="\/web\/assets\/hand\/feedback-bulb-v19\.webp" width="160" height="160" alt="" aria-hidden="true">/
+  );
+  assert.doesNotMatch(html, /feedback-4\.png/);
+  const four = await readWebp("web/assets/hand/feedback-4-v19.webp");
   assert.deepEqual([four.width, four.height], [160, 160]);
-  assert.equal(alphaAt(four, 0, 0), 0);
-  assert.ok(alphaBox(four).opaque > 2_000, "feedback-4.png must be a real rendered numeral");
-  assert.match(licences, /feedback-4\.png/);
+  assert.equal(four.alpha, true);
+  assert.match(licences, /feedback-4-v19\.webp/);
+  assert.match(licences, /feedback-bulb-v19\.webp/);
 
   const rulesDialog = html.slice(html.indexOf('id="rules-dialog"'));
   assert.doesNotMatch(rulesDialog.slice(0, rulesDialog.indexOf("</dialog>")), /rules\.tip/);
@@ -480,4 +519,221 @@ test("v1.8 share page returns home from the header only and cannot collide at ph
   assert.doesNotMatch(components, /\.app\[data-view="share"\] \.brand\s*\{\s*display:\s*none/);
   assert.match(ruleBody(components, ".music-toggle"), /min-height:\s*var\(--size-touch\)/);
   assert.match(ruleBody(components, ".lang-switch__btn"), /min-height:\s*var\(--size-touch\)/);
+});
+
+/* ------------------------------------------------------------------------- */
+/* v1.9/v1.10 third-round visual contract: generated English titles, header    */
+/* order, fourth-rule icons, ticket titles and the single dialog edge.         */
+/* ------------------------------------------------------------------------- */
+
+const V110_TITLES = [
+  {
+    file: "title-en-v19.webp",
+    width: 1600,
+    height: 500,
+    src: "/web/assets/hand/title-en-v19.webp",
+    alt: "Pelican Battle",
+    key: "home.titleEn",
+    outputSha: "2d7ce92d1082469ded5b436b50032d8dc5cc8169f6f3c52cdf934ed25af6321e",
+    sourceSha: "6c88b7c27eaf14a0edcdee068bfd9e1b0b8cffdc634e1a8c485ea452dc2acd82"
+  },
+  {
+    file: "ranking-title-en-v19.webp",
+    width: 1600,
+    height: 355,
+    src: "/web/assets/hand/ranking-title-en-v19.webp",
+    alt: "Pelican leaderboard",
+    key: "leaderboard.title",
+    outputSha: "c6e867264eb3461c7543fc0879acf18925da000fc2b1708aad26a842c9d5e530",
+    sourceSha: "d95ac8c2a90a8d601ba758afc36e0efa4df78082c575b0a2b00d23200b424fec"
+  },
+  {
+    file: "result-title-en-v19.webp",
+    width: 1600,
+    height: 283,
+    src: "/web/assets/hand/result-title-en-v19.webp",
+    alt: "Champion revealed!",
+    key: "result.title",
+    outputSha: "57c597d53bb9519be8320ed9c6b9c27d04bfb1d07a67eb5924541ed467431836",
+    sourceSha: "345c24609ca661d9ab41b8d32618693791548dafbc37aae47e93d71144d9b6cd"
+  },
+  {
+    file: "share-title-en-v19.webp",
+    width: 1600,
+    height: 557,
+    src: "/web/assets/hand/share-title-en-v19.webp",
+    alt: "Show this one to your friends!",
+    key: "share.titleDesktop",
+    outputSha: "d4f8abe013f2e33b23bed2a61da885ea0c3535dc7271d902823e65a43c9f0501",
+    sourceSha: "8d3eb05873e5d4e3989b72beb8ad6f805a1e1270f9ad3b2b2d34d0ea3d63254d"
+  }
+];
+
+test("v1.10 English title art is a real transparent WebP with one exact alt and copy key", async () => {
+  const html = await readFile(path.join(ROOT, "web/index.html"), "utf8");
+  const pages = await readFile(path.join(ROOT, "web/styles/pages.css"), "utf8");
+  const licences = await readFile(path.join(ROOT, "web/assets/LICENSES.md"), "utf8");
+
+  for (const title of V110_TITLES) {
+    const webp = await readWebp(`web/assets/hand/${title.file}`);
+    assert.deepEqual([webp.width, webp.height], [title.width, title.height], title.file);
+    assert.equal(webp.alpha, true, `${title.file} must keep its transparent alpha channel`);
+    assert.ok(webp.bytes.length > 50_000, `${title.file} must be a rendered lettering image`);
+    assert.ok(webp.bytes.length < 260_000, `${title.file} should stay lightweight`);
+
+    assert.match(
+      html,
+      new RegExp(
+        `<img[^>]+src="${title.src.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}"[^>]+width="${title.width}" height="${title.height}" alt="${title.alt.replace(
+          /[.*+?^${}()|[\]\\]/g,
+          "\\$&"
+        )}"[^>]+data-title-art="[^"]+"[^>]+data-copy-key="${title.key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}"`
+      ),
+      `${title.file} must carry its exact size, alt and copy key`
+    );
+    assert.match(licences, new RegExp(title.sourceSha), `${title.file} source hash missing in LICENSES`);
+    assert.match(licences, new RegExp(title.outputSha), `${title.file} output hash missing in LICENSES`);
+  }
+
+  const sharing = html.slice(html.indexOf('id="share-title"'), html.indexOf("</h1>", html.indexOf('id="share-title"')));
+  assert.match(sharing, /art-title-en--share/);
+  assert.match(
+    pages,
+    /\.result__heading \.art-title-en\s*\{[\s\S]*?aspect-ratio:\s*1600 \/ 283/
+  );
+  assert.match(
+    pages,
+    /\.leaderboard__intro \.art-title-en\s*\{[\s\S]*?aspect-ratio:\s*1600 \/ 355/
+  );
+  assert.match(
+    pages,
+    /\.share__heading \.art-title-en--share\s*\{[\s\S]*?aspect-ratio:\s*1600 \/ 557/
+  );
+  assert.match(
+    pages,
+    /\.title-lockup__en-art\s*\{[\s\S]*?aspect-ratio:\s*1600 \/ 500/
+  );
+
+  assert.match(pages, /\.art-title-en\s*\{\s*display:\s*none/);
+  assert.match(pages, /html\[lang="en"\] \.art-title-en\s*\{\s*display:\s*block/);
+  assert.match(pages, /html\[lang="en"\] \.art-title\s*\{\s*display:\s*none/);
+  assert.match(pages, /html\[lang="en"\] \.art-title__text--fallback\s*\{\s*display:\s*inline/);
+  assert.doesNotMatch(html, /title-lockup__en[^>]*data-i18n="/);
+  assert.match(html, /class="art-title__text art-title__text--fallback" data-i18n="prompt\.title"/);
+  assert.match(html, /class="art-title__text art-title__text--fallback" data-i18n="entry\.dialogTitle"/);
+  for (const title of V110_TITLES) {
+    assert.doesNotMatch(
+      html,
+      new RegExp(`alt="${title.alt.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}" data-i18n-alt=`),
+      "English art alt must not be overwritten by the other language dictionary"
+    );
+  }
+});
+
+test("v1.10 bilingual ticket title lettering is shipped transparent and documented", async () => {
+  const licences = await readFile(path.join(ROOT, "web/assets/LICENSES.md"), "utf8");
+  const cards = [
+    ["card-title-zh-v19.webp", 1200, 549, "667ac2bcaa35b6d810ab30e0fa57b738d6599d0fbb8a705249df83f07c6fc0a1"],
+    ["card-title-en-v19.webp", 1600, 513, "c3f6befb6e8b51784dbb5a258ece6f67261bd840b83ade863ff248f633deaffa"]
+  ];
+  for (const [file, width, height, sha] of cards) {
+    const webp = await readWebp(`web/assets/hand/${file}`);
+    assert.deepEqual([webp.width, webp.height], [width, height]);
+    assert.equal(webp.alpha, true, `${file} must be transparent`);
+    assert.ok(webp.bytes.length > 50_000);
+    assert.match(licences, new RegExp(sha));
+  }
+  assert.match(licences, /75210c37847f8a286518afede4c3c4edae3cf9cd595c4735e0469d7f073c423a/);
+  assert.match(licences, /63e69dddbcc33c1f5d961061a6c5a982abd866ccea390fa9d4f6fbb892e7b60f/);
+  assert.match(licences, /no CC0 claim/i);
+  assert.match(licences, /home\.titleEn/);
+  assert.match(licences, /share\.titleDesktop/);
+});
+
+test("v1.10 header keeps return/exit then language then music, with no decorative rule", async () => {
+  const html = await readFile(path.join(ROOT, "web/index.html"), "utf8");
+  const components = await readFile(path.join(ROOT, "web/styles/components.css"), "utf8");
+  const pages = await readFile(path.join(ROOT, "web/styles/pages.css"), "utf8");
+
+  const header = html.slice(html.indexOf('<header class="site-header">'), html.indexOf("</header>") + 9);
+  const order = ["share-home", "battle-exit", "lang-switch", "music-toggle"].map((name) =>
+    header.indexOf(name)
+  );
+  assert.ok(order.every((position) => position > 0), "header controls are missing");
+  assert.deepEqual([...order].sort((a, b) => a - b), order, "header logical order is wrong");
+  assert.doesNotMatch(header, /lang-switch__divider/);
+  assert.doesNotMatch(components, /lang-switch__divider/);
+  assert.doesNotMatch(components, /\.battle-exit\s*\{[^}]*border-left/);
+  assert.doesNotMatch(pages, /\.battle-exit\s*\{[^}]*border-left/);
+
+  assert.match(ruleBody(components, ".share-home"), /min-height:\s*var\(--size-touch\)/);
+  assert.match(ruleBody(components, ".link-quiet"), /min-height:\s*var\(--size-touch\)/);
+  assert.match(ruleBody(components, ".lang-switch__btn"), /min-height:\s*var\(--size-touch\)/);
+  assert.match(ruleBody(components, ".music-toggle"), /min-height:\s*var\(--size-touch\)/);
+  assert.match(ruleBody(components, ".site-tools"), /flex-wrap:\s*wrap/);
+  assert.match(ruleBody(components, ".site-tools"), /justify-content:\s*flex-end/);
+});
+
+test("v1.13 transparent share-card wordmark keeps the complete source logo uncropped", async () => {
+  const webp = await readWebp("web/assets/hand/logo-transparent-v19.webp");
+  assert.deepEqual([webp.width, webp.height], [302, 90]);
+  assert.equal(webp.alpha, true, "the share-card wordmark needs a transparent alpha channel");
+  assert.ok(webp.bytes.length < 20_000, "the transparent wordmark should stay lightweight");
+
+  const outputHash = createHash("sha256")
+    .update(await readFile(path.join(ROOT, "web/assets/hand/logo-transparent-v19.webp")))
+    .digest("hex");
+  const sourceHash = createHash("sha256")
+    .update(await readFile(path.join(ROOT, "web/assets/hand/logo.webp")))
+    .digest("hex");
+  assert.equal(outputHash, "3e62753a96f76fcec7be2ccaea64c8b448a760da0c60754daf6bcc161c356704");
+  assert.equal(sourceHash, "ea5c8febdf39f32b429cea7d882fc3f4091e57e5932b05193b8880d686ac8acd");
+  const licences = await readFile(path.join(ROOT, "web/assets/LICENSES.md"), "utf8");
+  assert.match(licences, /logo-transparent-v19\.webp/);
+  assert.match(licences, /3e62753a96f76fcec7be2ccaea64c8b448a760da0c60754daf6bcc161c356704/);
+  assert.match(licences, /ea5c8febdf39f32b429cea7d882fc3f4091e57e5932b05193b8880d686ac8acd/);
+  assert.match(licences, /no crop, no resampling, no redraw/i);
+});
+test("v1.13 title fallback module hides broken art and exposes one real DOM name", async () => {
+  const html = await readFile(path.join(ROOT, "web/index.html"), "utf8");
+  const pages = await readFile(path.join(ROOT, "web/styles/pages.css"), "utf8");
+  const script = await readFile(path.join(ROOT, "web/title-fallback.mjs"), "utf8");
+  const check = await readFile(path.join(ROOT, "scripts/check.mjs"), "utf8");
+
+  assert.match(html, /<script type="module" src="\/web\/title-fallback\.mjs"><\/script>/);
+  assert.equal((html.match(/src="\/web\/title-fallback\.mjs"/g) ?? []).length, 1);
+  assert.doesNotMatch(html, /<script(?![^>]*\bsrc=)[^>]*>/);
+  assert.ok(JS_FILES.includes("web/title-fallback.mjs"), "the fallback module must be in the JS syntax gate");
+  assert.match(check, /"web\/title-fallback\.mjs"/);
+
+  assert.equal((html.match(/data-title-art="/g) ?? []).length, 4);
+  assert.equal((html.match(/data-title-fallback="/g) ?? []).length, 4);
+  assert.match(
+    html,
+    /class="title-lockup__fallback" data-title-fallback="home" data-i18n="home\.titleEn" hidden>Pelican Battle<\/span>/
+  );
+  assert.match(html, /data-title-fallback="result" data-i18n="result\.title" hidden>你的最终擂主，揭晓！<\/span>/);
+  assert.match(html, /data-title-fallback="leaderboard" data-i18n="leaderboard\.title" hidden>鹈鹕榜单<\/span>/);
+  assert.match(html, /data-title-fallback="share" data-i18n="share\.title" hidden>把你的选择，带走吧。<\/span>/);
+
+  assert.match(script, /image\.complete && image\.naturalWidth === 0/);
+  assert.match(script, /addEventListener\("error", sync\)/);
+  assert.match(script, /addEventListener\("load", sync\)/);
+  assert.match(script, /fallback\.hidden = !failed/);
+  assert.match(script, /delete wrapper\.dataset\.titleFailed/);
+
+  assert.match(
+    pages,
+    /html\[lang="en"\] \.art-title-en\[hidden\],\s*\nhtml\[lang="en"\] \.title-lockup__en-art\[hidden\]\s*\{\s*display:\s*none/
+  );
+  assert.match(
+    pages,
+    /html\[lang="en"\] \.title-lockup__en\[data-title-failed="true"\] \.title-lockup__fallback\s*\{\s*display:\s*block/
+  );
+  assert.match(
+    pages,
+    /html\[lang="en"\] \[data-title-failed="true"\] \.art-title__text\s*\{\s*display:\s*inline/
+  );
+  assert.match(pages, /\.title-lockup__fallback\s*\{[\s\S]*?font-size:\s*var\(--text-title-en\)/);
+  assert.doesNotMatch(html, /onerror=|onload=/);
 });

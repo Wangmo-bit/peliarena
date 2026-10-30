@@ -54,6 +54,7 @@ export const JS_FILES = Object.freeze([
   "server/share.mjs",
   "web/share.mjs",
   "web/audio.mjs",
+  "web/title-fallback.mjs",
   "scripts/check.mjs"
 ]);
 
