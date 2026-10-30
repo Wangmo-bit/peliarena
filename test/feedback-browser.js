@@ -577,6 +577,20 @@ async function main() {
       ),
     "share.artFailed still blames only the champion artwork"
   );
+  check(
+    t("share.previewSummary", { name: "GPT-4.1", wins: "7" }, "zh") ===
+      "分享卡片预览：模型 GPT-4.1，本轮胜场 7。" &&
+      t("share.previewSummary", { name: "GPT-4.1", wins: "7" }, "en") ===
+        "Share card preview: model GPT-4.1, round wins: 7." &&
+      !/作品|artwork/i.test(
+        `${t("share.previewSummary", { name: "GPT-4.1", wins: "7" }, "zh")} ${t(
+          "share.previewSummary",
+          { name: "GPT-4.1", wins: "7" },
+          "en"
+        )}`
+      ),
+    "share.previewSummary claims the demo SVG was model-created"
+  );
 
   const legacyCatalog = makeLegacyCatalog(base);
   const currentCatalog = makeCurrentCatalog(base, CURRENT_PROMPT);
@@ -1587,6 +1601,10 @@ async function main() {
         check(
           card.previewAlt === expectedAlt,
           `${label} preview alt is "${card.previewAlt}", expected "${expectedAlt}"`
+        );
+        check(
+          !/作品|artwork/i.test(card.previewAlt),
+          `${label} preview alt still claims authorship: ${card.previewAlt}`
         );
         check(
           !/Demo\s+Sample/i.test(card.previewAlt),
