@@ -568,6 +568,15 @@ async function main() {
       t("leaderboard.title", {}, "zh") === "鹈鹕榜单",
     "leaderboard title copy drifted from its generated artwork"
   );
+  check(
+    t("share.artFailed", {}, "zh") === "分享图素材加载失败，请重试。" &&
+      t("share.artFailed", {}, "en") ===
+        "A share image asset could not be loaded. Please retry." &&
+      !/擂主作品|champion artwork/i.test(
+        `${t("share.artFailed", {}, "zh")} ${t("share.artFailed", {}, "en")}`
+      ),
+    "share.artFailed still blames only the champion artwork"
+  );
 
   const legacyCatalog = makeLegacyCatalog(base);
   const currentCatalog = makeCurrentCatalog(base, CURRENT_PROMPT);
