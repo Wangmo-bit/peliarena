@@ -1435,8 +1435,8 @@ async function main() {
       }
     });
     try {
-      async function readShare(token, snapshot, lang = "zh") {
-        const page = shareContext.page;
+      async function readShare(token, snapshot, lang = "zh", targetPage = shareContext.page) {
+        const page = targetPage;
         await page.goto(`${origin}/#/share/${token}`, { waitUntil: "domcontentloaded" });
         await page.waitForFunction(
           () => document.querySelector("#app")?.dataset.view === "share",
@@ -1506,6 +1506,7 @@ async function main() {
             viewText: document.querySelector("#view-share")?.innerText ?? "",
             shareTitleAlt:
               document.querySelector('[data-i18n-alt="share.titleDesktop"]')?.getAttribute("alt") ?? "",
+            previewAlt: document.querySelector("#share-preview")?.getAttribute("alt") ?? "",
             draws: draws.map((draw) => draw.text),
             drawDetails: draws,
             expectedStats: { day, time, stamp: `${day} ${time}` },
@@ -1519,7 +1520,7 @@ async function main() {
         }, { ...snapshot, lang });
       }
 
-      function assertShareFacts(card, snapshot, label) {
+      function assertShareFacts(card, snapshot, label, displayName) {
         const { day, time, stamp } = card.expectedStats;
         check(card.metaVisible, `${label} share page has no visible statistics line`);
         check(
@@ -1576,6 +1577,21 @@ async function main() {
             `${label} English share title alt is "${card.shareTitleAlt}"`
           );
         }
+        /* The preview alt must name the same display model and real round wins
+           as the PNG, including the legacy Demo Sample -> display alias map. */
+        const expectedAlt = t(
+          "share.previewSummary",
+          { name: displayName, wins: String(snapshot.roundWins) },
+          card.lang
+        );
+        check(
+          card.previewAlt === expectedAlt,
+          `${label} preview alt is "${card.previewAlt}", expected "${expectedAlt}"`
+        );
+        check(
+          !/Demo\s+Sample/i.test(card.previewAlt),
+          `${label} preview alt leaked the legacy Demo Sample name: ${card.previewAlt}`
+        );
       }
 
       async function assertShareOneScreen(page, label) {
@@ -1612,7 +1628,7 @@ async function main() {
       check(oldCard.qrPixels > 100, "legacy share QR canvas is blank");
       check(oldCard.draws.includes("GPT-4.1"), `legacy share did not draw the alias: ${oldCard.draws.join(" | ")}`);
       check(!oldCard.draws.some((text) => /Demo\s+Sample/i.test(text)), "legacy share still draws Demo Sample");
-      assertShareFacts(oldCard, oldSnapshot, "legacy");
+      assertShareFacts(oldCard, oldSnapshot, "legacy", "GPT-4.1");
       await noDemoWording(shareContext.page, "legacy share");
 
       const newCard = await readShare(newToken, newShare, "zh");
@@ -1620,7 +1636,7 @@ async function main() {
       check(newCard.qrPixels > 100, "new share QR canvas is blank");
       check(newCard.draws.includes("GPT-4.1"), `new share did not draw GPT-4.1: ${newCard.draws.join(" | ")}`);
       check(!newCard.draws.some((text) => /Demo\s+Sample/i.test(text)), "new share draws a legacy name");
-      assertShareFacts(newCard, newShare, "current");
+      assertShareFacts(newCard, newShare, "current", "GPT-4.1");
       await noDemoWording(shareContext.page, "new share");
 
       /* Language switching re-renders the same immutable snapshot and the page
@@ -1628,7 +1644,7 @@ async function main() {
       const newCardEn = await readShare(newToken, newShare, "en");
       check(newCardEn.natural[0] === 900 && newCardEn.natural[1] === 1260, "English share preview is not 900x1260");
       check(newCardEn.qrPixels > 100, "English share QR canvas is blank");
-      assertShareFacts(newCardEn, newShare, "current-en");
+      assertShareFacts(newCardEn, newShare, "current-en", "GPT-4.1");
       check(
         newCardEn.meta.startsWith("Rank at stats: ") && newCardEn.meta.includes("Statistics time:"),
         `English share meta is not fully localized: ${newCardEn.meta}`
@@ -1636,6 +1652,124 @@ async function main() {
       const shareLayouts = await assertShareOneScreen(shareContext.page, "English");
       await noDemoWording(shareContext.page, "English share");
       assertArtRevision(shareContext.artRequests, "share PNG");
+
+      let zeroZh = null;
+      let zeroEn = null;
+      let failedPreviewEn = null;
+      let failedPreviewZh = null;
+
+      /* Zero wins is a real card value and must be announced without inventing
+         a win or dropping the model name. A fresh context avoids the previous
+         page's image cache and proves the API value is what is rendered. */
+      const zeroSnapshot = { ...newShare, roundWins: 0 };
+      const zeroRoute = new RegExp(`/api/shares/${newToken}$`);
+      const zeroContext = await newPage(browser, origin, {
+        viewport: { width: 1440, height: 900 }
+      });
+      try {
+        await zeroContext.context.route(zeroRoute, (route) =>
+          route.fulfill({
+            status: 200,
+            contentType: "application/json",
+            body: JSON.stringify({ token: newToken, createdAt: null, share: zeroSnapshot })
+          })
+        );
+        zeroZh = await readShare(newToken, zeroSnapshot, "zh", zeroContext.page);
+        zeroEn = await readShare(newToken, zeroSnapshot, "en", zeroContext.page);
+        check(
+          zeroZh.previewAlt ===
+            t("share.previewSummary", { name: "GPT-4.1", wins: "0" }, "zh") &&
+            zeroEn.previewAlt ===
+              t("share.previewSummary", { name: "GPT-4.1", wins: "0" }, "en"),
+          `zero-win preview alt is wrong: ${zeroZh.previewAlt} | ${zeroEn.previewAlt}`
+        );
+        check(
+          !/Demo\s+Sample/i.test(`${zeroZh.previewAlt} ${zeroEn.previewAlt}`),
+          "zero-win preview alt leaked the legacy Demo Sample name"
+        );
+      } finally {
+        await zeroContext.context.close();
+      }
+
+      /* A failed artwork render must not publish the rich alt or a stale src. */
+      const artFailContext = await newPage(browser, origin, {
+        viewport: { width: 1280, height: 720 },
+        initScript: () => localStorage.setItem("peliarena.lang", "en")
+      });
+      try {
+        await artFailContext.context.route("**/api/**", async (route) => {
+          const url = new URL(route.request().url());
+          if (
+            url.pathname.startsWith("/api/art/") ||
+            /^\/api\/entries\/[^/]+\/art$/.test(url.pathname)
+          ) {
+            await route.abort();
+            return;
+          }
+          await route.continue();
+        });
+        const sharePage = artFailContext.page;
+        await sharePage.goto(`${origin}/#/share/${newToken}`, { waitUntil: "domcontentloaded" });
+        await sharePage.waitForFunction(
+          () => {
+            const error = document.querySelector("#share-error");
+            return error instanceof HTMLElement && !error.hidden;
+          },
+          undefined,
+          { timeout: 30000 }
+        );
+        failedPreviewEn = await sharePage.evaluate(() => {
+          const image = document.querySelector("#share-preview");
+          return {
+            alt: image?.getAttribute("alt") ?? "",
+            hidden: image?.hidden ?? false,
+            hasSrc: image?.hasAttribute("src") ?? false,
+            error: document.querySelector("#share-error-text")?.textContent ?? ""
+          };
+        });
+        check(
+          failedPreviewEn.alt === t("share.previewA11y", {}, "en") &&
+            failedPreviewEn.hidden &&
+            !failedPreviewEn.hasSrc,
+          `a failed share published a preview: ${JSON.stringify(failedPreviewEn)}`
+        );
+        check(
+          !/GPT-4\.1|round wins|本轮胜场/i.test(failedPreviewEn.alt),
+          `a failed share alt invented card facts: ${failedPreviewEn.alt}`
+        );
+        await sharePage.click('[data-lang="zh"]');
+        await sharePage.waitForFunction(
+          (generic) => {
+            const image = document.querySelector("#share-preview");
+            const error = document.querySelector("#share-error");
+            return (
+              image?.getAttribute("alt") === generic &&
+              error instanceof HTMLElement &&
+              !error.hidden
+            );
+          },
+          t("share.previewA11y", {}, "zh"),
+          { timeout: 5000 }
+        );
+        failedPreviewZh = await sharePage.evaluate(() => {
+          const image = document.querySelector("#share-preview");
+          return {
+            alt: image?.getAttribute("alt") ?? "",
+            hidden: image?.hidden ?? false,
+            hasSrc: image?.hasAttribute("src") ?? false,
+            error: document.querySelector("#share-error-text")?.textContent ?? ""
+          };
+        });
+        check(
+          failedPreviewZh.alt === t("share.previewA11y", {}, "zh") &&
+            failedPreviewZh.hidden &&
+            !failedPreviewZh.hasSrc,
+          `a failed share kept stale Chinese preview state: ${JSON.stringify(failedPreviewZh)}`
+        );
+      } finally {
+        await artFailContext.context.close();
+      }
+
       evidence.shares = {
         artRequests: shareContext.artRequests,
         old: {
@@ -1646,6 +1780,7 @@ async function main() {
           qrPixels: oldCard.qrPixels,
           meta: oldCard.meta,
           rankToken: oldCard.rankToken,
+          previewAlt: oldCard.previewAlt,
           stats: oldCard.expectedStats,
           jsonHash: oldHash
         },
@@ -1656,13 +1791,24 @@ async function main() {
           qrPixels: newCard.qrPixels,
           meta: newCard.meta,
           rankToken: newCard.rankToken,
+          previewAlt: newCard.previewAlt,
           stats: newCard.expectedStats
         },
         currentEn: {
           meta: newCardEn.meta,
           rankToken: newCardEn.rankToken,
+          previewAlt: newCardEn.previewAlt,
           titleAlt: newCardEn.shareTitleAlt,
           layouts: shareLayouts
+        },
+        zeroWins: {
+          zhAlt: zeroZh.previewAlt,
+          enAlt: zeroEn.previewAlt,
+          roundWins: zeroSnapshot.roundWins
+        },
+        imageFailure: {
+          en: failedPreviewEn,
+          zh: failedPreviewZh
         }
       };
     } finally {
