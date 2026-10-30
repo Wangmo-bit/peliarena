@@ -1675,6 +1675,7 @@ async function main() {
       let zeroEn = null;
       let failedPreviewEn = null;
       let failedPreviewZh = null;
+      let slowMeta = null;
 
       /* Zero wins is a real card value and must be announced without inventing
          a win or dropping the model name. A fresh context avoids the previous
@@ -1736,15 +1737,15 @@ async function main() {
           undefined,
           { timeout: 30000 }
         );
-        failedPreviewEn = await sharePage.evaluate(() => {
-          const image = document.querySelector("#share-preview");
-          return {
-            alt: image?.getAttribute("alt") ?? "",
-            hidden: image?.hidden ?? false,
-            hasSrc: image?.hasAttribute("src") ?? false,
-            error: document.querySelector("#share-error-text")?.textContent ?? ""
-          };
-        });
+        failedPreviewEn = await sharePage.evaluate(() => ({
+          alt: document.querySelector("#share-preview")?.getAttribute("alt") ?? "",
+          hidden: document.querySelector("#share-preview")?.hidden ?? false,
+          hasSrc: document.querySelector("#share-preview")?.hasAttribute("src") ?? false,
+          meta: document.querySelector("#share-meta")?.textContent ?? "",
+          error: document.querySelector("#share-error-text")?.textContent ?? "",
+          downloadDisabled: document.querySelector('[data-action="download-share"]')?.disabled ?? false,
+          qrHidden: document.querySelector("#share-qr-box")?.hidden ?? false
+        }));
         check(
           failedPreviewEn.alt === t("share.previewA11y", {}, "en") &&
             failedPreviewEn.hidden &&
@@ -1754,6 +1755,14 @@ async function main() {
         check(
           !/GPT-4\.1|round wins|本轮胜场/i.test(failedPreviewEn.alt),
           `a failed share alt invented card facts: ${failedPreviewEn.alt}`
+        );
+        check(
+          failedPreviewEn.meta === newCardEn.meta,
+          `an art failure dropped the loaded snapshot meta: ${failedPreviewEn.meta}`
+        );
+        check(
+          failedPreviewEn.downloadDisabled && failedPreviewEn.qrHidden,
+          `an art failure left download/QR enabled: ${JSON.stringify(failedPreviewEn)}`
         );
         await sharePage.click('[data-lang="zh"]');
         await sharePage.waitForFunction(
@@ -1769,23 +1778,163 @@ async function main() {
           t("share.previewA11y", {}, "zh"),
           { timeout: 5000 }
         );
-        failedPreviewZh = await sharePage.evaluate(() => {
-          const image = document.querySelector("#share-preview");
-          return {
-            alt: image?.getAttribute("alt") ?? "",
-            hidden: image?.hidden ?? false,
-            hasSrc: image?.hasAttribute("src") ?? false,
-            error: document.querySelector("#share-error-text")?.textContent ?? ""
-          };
-        });
+        failedPreviewZh = await sharePage.evaluate(() => ({
+          alt: document.querySelector("#share-preview")?.getAttribute("alt") ?? "",
+          hidden: document.querySelector("#share-preview")?.hidden ?? false,
+          hasSrc: document.querySelector("#share-preview")?.hasAttribute("src") ?? false,
+          meta: document.querySelector("#share-meta")?.textContent ?? "",
+          error: document.querySelector("#share-error-text")?.textContent ?? "",
+          downloadDisabled: document.querySelector('[data-action="download-share"]')?.disabled ?? false,
+          qrHidden: document.querySelector("#share-qr-box")?.hidden ?? false
+        }));
         check(
           failedPreviewZh.alt === t("share.previewA11y", {}, "zh") &&
             failedPreviewZh.hidden &&
             !failedPreviewZh.hasSrc,
           `a failed share kept stale Chinese preview state: ${JSON.stringify(failedPreviewZh)}`
         );
+        check(
+          failedPreviewZh.meta === zeroZh.meta,
+          `an art failure dropped the Chinese snapshot meta: ${failedPreviewZh.meta}`
+        );
+        check(
+          failedPreviewZh.downloadDisabled && failedPreviewZh.qrHidden,
+          `a failed share left Chinese download/QR enabled: ${JSON.stringify(failedPreviewZh)}`
+        );
+
+        /* A real retry after the asset recovers must publish the same meta. */
+        await artFailContext.context.unroute("**/api/**");
+        await sharePage.click("#share-error-retry");
+        await sharePage.waitForFunction(
+          (token) => {
+            const image = document.querySelector("#share-preview");
+            const button = document.querySelector('[data-action="download-share"]');
+            return (
+              image instanceof HTMLImageElement &&
+              image.dataset.token === token &&
+              image.dataset.lang === "zh" &&
+              image.complete &&
+              image.naturalWidth === 900 &&
+              image.naturalHeight === 1260 &&
+              button instanceof HTMLButtonElement &&
+              !button.disabled &&
+              document.querySelector("#share-error")?.hidden
+            );
+          },
+          newToken,
+          { timeout: 30000 }
+        );
+        const recoveredArt = await sharePage.evaluate(
+          ({ alt }) => ({
+            meta: document.querySelector("#share-meta")?.textContent ?? "",
+            alt,
+            actualAlt: document.querySelector("#share-preview")?.getAttribute("alt") ?? "",
+            errorHidden: document.querySelector("#share-error")?.hidden ?? false,
+            qrVisible: !document.querySelector("#share-qr-box")?.hidden
+          }),
+          {
+            alt: t(
+              "share.previewSummary",
+              { name: "GPT-4.1", wins: String(newShare.roundWins) },
+              "zh"
+            )
+          }
+        );
+        check(
+          recoveredArt.meta === zeroZh.meta &&
+            recoveredArt.actualAlt === recoveredArt.alt &&
+            recoveredArt.errorHidden &&
+            recoveredArt.qrVisible,
+          `the recovered share meta/alt is wrong: ${JSON.stringify(recoveredArt)}`
+        );
+        failedPreviewEn.recovered = recoveredArt;
       } finally {
         await artFailContext.context.close();
+      }
+
+      /* While a valid snapshot's artwork is still loading, rank/time stay on
+         the page and the preview/download/QR stay unavailable. */
+      const slowContext = await newPage(browser, origin, {
+        viewport: { width: 1280, height: 720 },
+        initScript: () => localStorage.setItem("peliarena.lang", "en")
+      });
+      try {
+        await slowContext.context.route("**/api/**", async (route) => {
+          const url = new URL(route.request().url());
+          if (
+            url.pathname.startsWith("/api/art/") ||
+            /^\/api\/entries\/[^/]+\/art$/.test(url.pathname)
+          ) {
+            await sleep(1200);
+            await route.continue();
+            return;
+          }
+          await route.continue();
+        });
+        const slowPage = slowContext.page;
+        await slowPage.goto(`${origin}/#/share/${newToken}`, { waitUntil: "domcontentloaded" });
+        await slowPage.waitForFunction(
+          (expected) => {
+            const meta = document.querySelector("#share-meta");
+            const pending = document.querySelector("#share-pending");
+            return (
+              meta?.textContent === expected &&
+              pending instanceof HTMLElement &&
+              !pending.hidden
+            );
+          },
+          newCardEn.meta,
+          { timeout: 10000 }
+        );
+        const duringSlow = await slowPage.evaluate(() => ({
+          meta: document.querySelector("#share-meta")?.textContent ?? "",
+          pendingVisible: !document.querySelector("#share-pending")?.hidden,
+          previewHidden: document.querySelector("#share-preview")?.hidden ?? false,
+          downloadDisabled: document.querySelector('[data-action="download-share"]')?.disabled ?? false,
+          errorHidden: document.querySelector("#share-error")?.hidden ?? false
+        }));
+        check(
+          duringSlow.meta === newCardEn.meta &&
+            duringSlow.pendingVisible &&
+            duringSlow.previewHidden &&
+            duringSlow.downloadDisabled &&
+            duringSlow.errorHidden,
+          `the loading share lost rank/time or published early: ${JSON.stringify(duringSlow)}`
+        );
+        await slowPage.waitForFunction(
+          (token) => {
+            const image = document.querySelector("#share-preview");
+            const button = document.querySelector('[data-action="download-share"]');
+            return (
+              image instanceof HTMLImageElement &&
+              image.dataset.token === token &&
+              image.dataset.lang === "en" &&
+              image.complete &&
+              image.naturalWidth === 900 &&
+              image.naturalHeight === 1260 &&
+              button instanceof HTMLButtonElement &&
+              !button.disabled
+            );
+          },
+          newToken,
+          { timeout: 30000 }
+        );
+        const afterSlow = await slowPage.evaluate(() => ({
+          meta: document.querySelector("#share-meta")?.textContent ?? "",
+          previewHidden: document.querySelector("#share-preview")?.hidden ?? true,
+          downloadDisabled: document.querySelector('[data-action="download-share"]')?.disabled ?? true,
+          errorHidden: document.querySelector("#share-error")?.hidden ?? false
+        }));
+        check(
+          afterSlow.meta === newCardEn.meta &&
+            !afterSlow.previewHidden &&
+            !afterSlow.downloadDisabled &&
+            afterSlow.errorHidden,
+          `the loaded share changed its rank/time: ${JSON.stringify(afterSlow)}`
+        );
+        slowMeta = { during: duringSlow, after: afterSlow };
+      } finally {
+        await slowContext.context.close();
       }
 
       evidence.shares = {
@@ -1827,7 +1976,8 @@ async function main() {
         imageFailure: {
           en: failedPreviewEn,
           zh: failedPreviewZh
-        }
+        },
+        slowRender: slowMeta
       };
     } finally {
       await shareContext.context.close();
@@ -1844,7 +1994,8 @@ async function main() {
     });
     try {
       const page = shareFailContext.page;
-      await page.route(new RegExp(`/api/shares/${newToken}$`), async (route) => {
+      const shareRoute = new RegExp(`/api/shares/${newToken}$`);
+      await page.route(shareRoute, async (route) => {
         if (failShare) {
           await route.abort();
           return;
@@ -1967,8 +2118,96 @@ async function main() {
           recovered.meta.includes("UTC+8"),
         `the recovered share meta is wrong: ${recovered.meta}`
       );
+
+      /* A failed fetch for another token must not keep the previous rank/time. */
+      await page.route(new RegExp(`/api/shares/${oldToken}$`), (route) => route.abort());
+      await page.goto(`${origin}/#/share/${oldToken}`, { waitUntil: "domcontentloaded" });
+      await page.waitForFunction(
+        () => {
+          const error = document.querySelector("#share-error");
+          return error instanceof HTMLElement && !error.hidden;
+        },
+        undefined,
+        { timeout: 15000 }
+      );
+      const staleFetch = await page.evaluate(() => ({
+        meta: document.querySelector("#share-meta")?.textContent ?? "",
+        error: document.querySelector("#share-error-text")?.textContent ?? "",
+        previewHidden: document.querySelector("#share-preview")?.hidden ?? true,
+        qrHidden: document.querySelector("#share-qr-box")?.hidden ?? true,
+        downloadDisabled: document.querySelector('[data-action="download-share"]')?.disabled ?? false
+      }));
+      check(
+        staleFetch.meta === t("share.unavailable", {}, "en") &&
+          !staleFetch.meta.includes(recovered.rankToken) &&
+          !staleFetch.meta.includes(expectedRecovered) &&
+          staleFetch.previewHidden &&
+          staleFetch.qrHidden &&
+          staleFetch.downloadDisabled,
+        `a failed token reused the previous rank/time: ${JSON.stringify(staleFetch)}`
+      );
+
+      /* Invalid/missing statsAt must never become 1970 or reuse old facts; it
+         stays an explicit retryable failure with no published preview. */
+      await page.unroute(shareRoute);
+      let invalidStatsAt = null;
+      await page.route(shareRoute, (route) =>
+        route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({
+            token: newToken,
+            createdAt: null,
+            share: { ...newShare, statsAt: invalidStatsAt }
+          })
+        })
+      );
+      const invalidResults = [];
+      for (const value of [null, "", "not-a-date"]) {
+        invalidStatsAt = value;
+        await page.goto(`${origin}/#/`, { waitUntil: "domcontentloaded" });
+        await page.goto(`${origin}/#/share/${newToken}`, { waitUntil: "domcontentloaded" });
+        await page.waitForFunction(
+          () => {
+            const meta = document.querySelector("#share-meta");
+            const error = document.querySelector("#share-error");
+            return (
+              meta?.textContent.includes("could not be prepared") &&
+              error instanceof HTMLElement &&
+              !error.hidden
+            );
+          },
+          undefined,
+          { timeout: 15000 }
+        );
+        const invalid = await page.evaluate(() => ({
+          meta: document.querySelector("#share-meta")?.textContent ?? "",
+          error: document.querySelector("#share-error-text")?.textContent ?? "",
+          previewHidden: document.querySelector("#share-preview")?.hidden ?? false,
+          downloadDisabled: document.querySelector('[data-action="download-share"]')?.disabled ?? false,
+          retryVisible: !document.querySelector("#share-error-retry")?.hidden
+        }));
+        check(
+          !invalid.meta.includes("1970") &&
+            !invalid.meta.includes(recovered.rankToken) &&
+            !invalid.meta.includes(expectedRecovered) &&
+            invalid.previewHidden &&
+            invalid.downloadDisabled &&
+            invalid.retryVisible &&
+            invalid.error.includes("could not be prepared"),
+          `invalid statsAt (${String(value)}) leaked a fake/stale card: ${JSON.stringify(invalid)}`
+        );
+        invalidResults.push({ value, invalid });
+      }
+      await page.unroute(shareRoute);
       await noDemoWording(page, "share fetch failure");
-      evidence.shareFetchFailure = { failed, englishFailed, recovered };
+      evidence.shareFetchFailure = {
+        failed,
+        englishFailed,
+        recovered,
+        staleFetch,
+        invalidStatsAt: invalidResults
+      };
     } finally {
       await shareFailContext.context.close();
     }
