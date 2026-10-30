@@ -50,7 +50,8 @@
               <img class="title-lockup__img" src="/web/assets/hand/title.webp" width="666" height="275" alt="鹈鹕大战" data-i18n-alt="home.titleAlt">
             </span>
             <span class="title-lockup__en" lang="en">
-              <img class="title-lockup__en-art" src="/web/assets/hand/title-en-v19.webp" width="1600" height="500" alt="Pelican Battle" data-copy-key="home.titleEn">
+              <img class="title-lockup__en-art" src="/web/assets/hand/title-en-v19.webp" width="1600" height="500" alt="Pelican Battle" data-title-art="home" data-copy-key="home.titleEn">
+              <span class="title-lockup__fallback" data-title-fallback="home" data-i18n="home.titleEn" hidden>Pelican Battle</span>
             </span>
           </h1>
 
@@ -203,8 +204,8 @@
           <p class="page-eyebrow" data-i18n="result.badge">本轮完成</p>
           <h1 class="page-title page-title--art" id="result-title">
             <img class="art-title" src="/web/assets/hand/result-title.webp" width="690" height="112" alt="你的最终擂主，揭晓！" data-i18n-alt="result.title">
-            <img class="art-title-en" src="/web/assets/hand/result-title-en-v19.webp" width="1600" height="283" alt="Champion revealed!" data-copy-key="result.title">
-            <span class="art-title__text" data-i18n="result.title">你的最终擂主，揭晓！</span>
+            <img class="art-title-en" src="/web/assets/hand/result-title-en-v19.webp" width="1600" height="283" alt="Champion revealed!" data-title-art="result" data-copy-key="result.title">
+            <span class="art-title__text" data-title-fallback="result" data-i18n="result.title" hidden>你的最终擂主，揭晓！</span>
           </h1>
           <p class="page-sub" id="result-sub"></p>
         </header>
@@ -278,8 +279,8 @@
             <p class="page-eyebrow" data-i18n="leaderboard.eyebrow">看作品，不看名气</p>
             <h1 class="page-title page-title--art" id="leaderboard-title">
               <img class="art-title" src="/web/assets/hand/ranking-title.webp" width="485" height="118" alt="鹈鹕榜单" data-i18n-alt="leaderboard.title">
-              <img class="art-title-en" src="/web/assets/hand/ranking-title-en-v19.webp" width="1600" height="355" alt="Pelican leaderboard" data-copy-key="leaderboard.title">
-              <span class="art-title__text" data-i18n="leaderboard.title">鹈鹕榜单</span>
+              <img class="art-title-en" src="/web/assets/hand/ranking-title-en-v19.webp" width="1600" height="355" alt="Pelican leaderboard" data-title-art="leaderboard" data-copy-key="leaderboard.title">
+              <span class="art-title__text" data-title-fallback="leaderboard" data-i18n="leaderboard.title" hidden>鹈鹕榜单</span>
             </h1>
             <p class="page-sub leaderboard__meta" id="leaderboard-meta">每一票都算数，按统计时间更新。</p>
           </div>
@@ -332,8 +333,8 @@
               <h1 class="page-title page-title--art share__title" id="share-title">
                 <img class="art-title art-title--share-desktop" src="/web/assets/hand/share-title.webp" width="685" height="270" alt="这只，必须让朋友看看。" data-i18n-alt="share.titleDesktop">
                 <img class="art-title art-title--share-phone" src="/web/assets/hand/phone-share-title.webp" width="600" height="290" alt="把你的选择，带走吧。" data-i18n-alt="share.title">
-                <img class="art-title-en art-title-en--share" src="/web/assets/hand/share-title-en-v19.webp" width="1600" height="557" alt="Show this one to your friends!" data-copy-key="share.titleDesktop">
-                <span class="art-title__text" data-i18n="share.title">把你的选择，带走吧。</span>
+                <img class="art-title-en art-title-en--share" src="/web/assets/hand/share-title-en-v19.webp" width="1600" height="557" alt="Show this one to your friends!" data-title-art="share" data-copy-key="share.titleDesktop">
+                <span class="art-title__text" data-title-fallback="share" data-i18n="share.title" hidden>把你的选择，带走吧。</span>
               </h1>
               <p class="page-sub" data-i18n="share.sub">保存一张只属于这轮的快照，发给朋友看看。</p>
             </header>
@@ -511,6 +512,7 @@
   <noscript>
     <p class="notice">此网站需要启用 JavaScript 才能读取作品并开始盲选。</p>
   </noscript>
+  <script type="module" src="/web/title-fallback.mjs"></script>
   <script type="module" src="/web/app.mjs"></script>
 </body>
 </html>

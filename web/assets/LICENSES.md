@@ -138,9 +138,11 @@ keys are `home.titleEn`, `leaderboard.title`, `result.title` and
 `share.titleDesktop`). The supplied board artwork reads **“Pelican leaderboard”**
 with a lower-case l; the project Lead accepted that source spelling as the
 image/alt copy on 2026-10-30 rather than retouching the generated lettering.
-If a title image fails to load, the browser renders that alt text inside the
-reserved image box; the readable English dialog titles and all running copy stay
-real DOM text. The two ticket
+`web/title-fallback.mjs` watches these four images. A healthy image keeps its
+alt as the only H1 accessible name while the DOM fallback stays hidden; a
+failed request hides the broken image and reveals the real DOM text instead
+(the home has its own fallback span, the other three reuse `.art-title__text`).
+The English dialog titles and all running copy stay real DOM text. The two ticket
 title files are static lettering only and are drawn into the dynamic share
 canvas by the share-code branch, which must keep a readable text fallback if
 they cannot be loaded; they are never screenshots of a whole share card and

@@ -3536,3 +3536,32 @@ html[lang="en"] .site-footer__motto {
   font-size: var(--text-lg);
   line-height: var(--leading-snug);
 }
+
+/* v1.13 title-art failure fallback. The module toggles `hidden` on the image
+   and fallback and records `data-title-failed` on their wrapper. Normal state
+   keeps the real image plus its alt as the only H1 name; a failed request
+   removes the broken image and shows the existing real DOM copy at title scale
+   (home uses its own fallback span, the other three reuse .art-title__text). */
+.title-lockup__fallback {
+  display: none;
+  width: 100%;
+  color: var(--color-ink);
+  font-family: var(--font-body);
+  font-size: var(--text-title-en);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-tight);
+  letter-spacing: var(--tracking-body);
+}
+
+html[lang="en"] .art-title-en[hidden],
+html[lang="en"] .title-lockup__en-art[hidden] {
+  display: none;
+}
+
+html[lang="en"] .title-lockup__en[data-title-failed="true"] .title-lockup__fallback {
+  display: block;
+}
+
+html[lang="en"] [data-title-failed="true"] .art-title__text {
+  display: inline;
+}

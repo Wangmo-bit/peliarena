@@ -587,7 +587,7 @@ test("v1.10 English title art is a real transparent WebP with one exact alt and 
         `<img[^>]+src="${title.src.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}"[^>]+width="${title.width}" height="${title.height}" alt="${title.alt.replace(
           /[.*+?^${}()|[\]\\]/g,
           "\\$&"
-        )}" data-copy-key="${title.key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}"`
+        )}"[^>]+data-title-art="[^"]+"[^>]+data-copy-key="${title.key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}"`
       ),
       `${title.file} must carry its exact size, alt and copy key`
     );
@@ -693,4 +693,47 @@ test("v1.13 transparent share-card wordmark keeps the complete source logo uncro
   assert.match(licences, /3e62753a96f76fcec7be2ccaea64c8b448a760da0c60754daf6bcc161c356704/);
   assert.match(licences, /ea5c8febdf39f32b429cea7d882fc3f4091e57e5932b05193b8880d686ac8acd/);
   assert.match(licences, /no crop, no resampling, no redraw/i);
+});
+test("v1.13 title fallback module hides broken art and exposes one real DOM name", async () => {
+  const html = await readFile(path.join(ROOT, "web/index.html"), "utf8");
+  const pages = await readFile(path.join(ROOT, "web/styles/pages.css"), "utf8");
+  const script = await readFile(path.join(ROOT, "web/title-fallback.mjs"), "utf8");
+  const check = await readFile(path.join(ROOT, "scripts/check.mjs"), "utf8");
+
+  assert.match(html, /<script type="module" src="\/web\/title-fallback\.mjs"><\/script>/);
+  assert.equal((html.match(/src="\/web\/title-fallback\.mjs"/g) ?? []).length, 1);
+  assert.doesNotMatch(html, /<script(?![^>]*\bsrc=)[^>]*>/);
+  assert.ok(JS_FILES.includes("web/title-fallback.mjs"), "the fallback module must be in the JS syntax gate");
+  assert.match(check, /"web\/title-fallback\.mjs"/);
+
+  assert.equal((html.match(/data-title-art="/g) ?? []).length, 4);
+  assert.equal((html.match(/data-title-fallback="/g) ?? []).length, 4);
+  assert.match(
+    html,
+    /class="title-lockup__fallback" data-title-fallback="home" data-i18n="home\.titleEn" hidden>Pelican Battle<\/span>/
+  );
+  assert.match(html, /data-title-fallback="result" data-i18n="result\.title" hidden>你的最终擂主，揭晓！<\/span>/);
+  assert.match(html, /data-title-fallback="leaderboard" data-i18n="leaderboard\.title" hidden>鹈鹕榜单<\/span>/);
+  assert.match(html, /data-title-fallback="share" data-i18n="share\.title" hidden>把你的选择，带走吧。<\/span>/);
+
+  assert.match(script, /image\.complete && image\.naturalWidth === 0/);
+  assert.match(script, /addEventListener\("error", sync\)/);
+  assert.match(script, /addEventListener\("load", sync\)/);
+  assert.match(script, /fallback\.hidden = !failed/);
+  assert.match(script, /delete wrapper\.dataset\.titleFailed/);
+
+  assert.match(
+    pages,
+    /html\[lang="en"\] \.art-title-en\[hidden\],\s*\nhtml\[lang="en"\] \.title-lockup__en-art\[hidden\]\s*\{\s*display:\s*none/
+  );
+  assert.match(
+    pages,
+    /html\[lang="en"\] \.title-lockup__en\[data-title-failed="true"\] \.title-lockup__fallback\s*\{\s*display:\s*block/
+  );
+  assert.match(
+    pages,
+    /html\[lang="en"\] \[data-title-failed="true"\] \.art-title__text\s*\{\s*display:\s*inline/
+  );
+  assert.match(pages, /\.title-lockup__fallback\s*\{[\s\S]*?font-size:\s*var\(--text-title-en\)/);
+  assert.doesNotMatch(html, /onerror=|onload=/);
 });

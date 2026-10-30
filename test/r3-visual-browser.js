@@ -30,9 +30,11 @@
  *   no paper-coloured band outside the line and no second contour. Full-screen
  *   and per-edge crops are saved for independent human review.
  * - four English title images at real display size: natural pixels, exact alt
- *   text and exact copy key; the H1 accessible name is exposed exactly once.
- *   Their requests are then aborted to prove a reserved, readable text fallback
- *   (alt rendered in a non-collapsed box) and screenshots are saved.
+ *   text and exact copy key; the H1 accessible name is exposed exactly once
+ *   and the DOM fallback is hidden. Their requests are then aborted at desktop
+ *   and phone sizes to prove the broken image is hidden, the real DOM fallback
+ *   is readable, the name is exposed once and no horizontal overflow appears;
+ *   screenshots are saved.
  * - the two ticket-title WebPs are transparent lettering files only.
  *
  * Screenshots go to a fresh mkdtemp directory under /tmp per run
@@ -1027,6 +1029,8 @@ async function runTitleChecks(browser, origin, ids, deviceCookie) {
       check(headingText === "", `${title.page}: hidden title text is still exposed in the H1`);
       check(roleCount === 1, `${title.page}: H1 accessible name is not exposed exactly once`);
       check(imageBox && imageBox.width > 100 && imageBox.height > 20, `${title.page}: title art has no real box`);
+      const normalFallback = page.locator(`[data-title-fallback="${title.page}"]`);
+      check(await normalFallback.isHidden(), `${title.page}: DOM fallback is visible while the title image is healthy`);
       await screenshot(page, `title-${title.page}-en-1340x672`);
 
       const failed = await browser.newContext({
@@ -1047,31 +1051,114 @@ async function runTitleChecks(browser, origin, ids, deviceCookie) {
         if (title.page === "result") await failedPage.waitForFunction(() => document.querySelector("#result-name")?.textContent?.trim());
         if (title.page === "share") await openShare(failedPage, origin, ids.share).catch(() => {});
         await setLanguage(failedPage, "en");
-        await failedPage.waitForTimeout(250);
+        await failedPage.waitForFunction(
+          (key) => {
+            const image = document.querySelector(`img[data-title-art="${key}"]`);
+            const fallback = document.querySelector(`[data-title-fallback="${key}"]`);
+            return (
+              image instanceof HTMLImageElement &&
+              image.hidden &&
+              image.complete &&
+              image.naturalWidth === 0 &&
+              image.parentElement?.dataset.titleFailed === "true" &&
+              fallback instanceof HTMLElement &&
+              !fallback.hidden
+            );
+          },
+          title.page,
+          { timeout: 8000 }
+        );
         const failedImage = failedPage.locator(`img[src="${title.image}"]`);
+        const failedFallback = failedPage.locator(`[data-title-fallback="${title.page}"]`);
         const failedAlt = await failedImage.getAttribute("alt");
-        const failedBox = await failedImage.boundingBox();
+        const failedImageBox = await failedImage.boundingBox();
+        const fallbackText = (await failedFallback.innerText()).trim();
+        const fallbackBox = await failedFallback.boundingBox();
+        const fallbackStyle = await failedFallback.evaluate((node) => {
+          const computed = getComputedStyle(node);
+          return { fontFamily: computed.fontFamily, fontSize: computed.fontSize, display: computed.display };
+        });
         const failedNameCount = await failedPage
+          .getByRole("heading", { level: 1, name: fallbackText, exact: true })
+          .count();
+        const imageStillNamed = await failedPage
           .getByRole("heading", { level: 1, name: title.alt, exact: true })
           .count();
         check(failedAlt === title.alt, `${title.page}: failed-image alt mismatch`);
-        check(failedBox && failedBox.width > 100 && failedBox.height >= 24, `${title.page}: failed image collapsed; no readable fallback box`);
-        check(failedNameCount === 1, `${title.page}: failed image lost its accessible heading name`);
-        const shot = await failedPage.screenshot({ path: path.join(SHOTS, `fallback-${title.page}-en-1340x672.png`), animations: "disabled" });
-        const png = PNG.sync.read(shot);
-        let dark = 0;
-        const x0 = Math.max(0, Math.round(failedBox.x));
-        const y0 = Math.max(0, Math.round(failedBox.y));
-        const x1 = Math.min(png.width, Math.round(failedBox.x + failedBox.width));
-        const y1 = Math.min(png.height, Math.round(failedBox.y + failedBox.height));
-        for (let y = y0; y < y1; y += 1) {
-          for (let x = x0; x < x1; x += 1) {
-            if (lumaAt(png, x, y) < 180) dark += 1;
-          }
+        check(failedImageBox === null, `${title.page}: broken image box is still rendered (would show the broken icon)`);
+        check(fallbackText.length > 0, `${title.page}: fallback has no real DOM text`);
+        check(fallbackBox && fallbackBox.width > 150 && fallbackBox.height >= 28, `${title.page}: fallback text has no readable box`);
+        check(parseFloat(fallbackStyle.fontSize) >= 24, `${title.page}: fallback font is only ${fallbackStyle.fontSize}`);
+        check(!/Ma Shan Zheng/i.test(fallbackStyle.fontFamily), `${title.page}: fallback uses the brush face`);
+        check(failedNameCount === 1, `${title.page}: fallback H1 name is not exposed exactly once`);
+        check(imageStillNamed === 0 || fallbackText === title.alt, `${title.page}: image alt and fallback text expose duplicate names`);
+        await failedPage.screenshot({ path: path.join(SHOTS, `fallback-${title.page}-en-1340x672.png`), animations: "disabled" });
+
+        const failedMobile = await browser.newContext({
+          viewport: { width: 390, height: 600 },
+          locale: "en-US",
+          deviceScaleFactor: 1,
+          reducedMotion: "reduce"
+        });
+        try {
+          await failedMobile.addCookies([{ name: "peliarena_device", value: deviceCookie, url: `${origin}/` }]);
+          await failedMobile.route(`**${title.image}`, (route) => route.abort());
+          const mobilePage = await failedMobile.newPage();
+          await mobilePage.goto(await pathForTitle(origin, title.page, ids, "en"), {
+            waitUntil: "domcontentloaded"
+          });
+          if (title.page === "home") await waitHomeReady(mobilePage);
+          if (title.page === "leaderboard") await mobilePage.waitForFunction(() => document.querySelectorAll("#leaderboard-rows tr").length > 0);
+          if (title.page === "result") await mobilePage.waitForFunction(() => document.querySelector("#result-name")?.textContent?.trim());
+          if (title.page === "share") await openShare(mobilePage, origin, ids.share).catch(() => {});
+          await setLanguage(mobilePage, "en");
+          await mobilePage.waitForFunction(
+            (key) => {
+              const image = document.querySelector(`img[data-title-art="${key}"]`);
+              const fallback = document.querySelector(`[data-title-fallback="${key}"]`);
+              return image instanceof HTMLImageElement && image.hidden && fallback instanceof HTMLElement && !fallback.hidden;
+            },
+            title.page,
+            { timeout: 8000 }
+          );
+          const mobileFallback = mobilePage.locator(`[data-title-fallback="${title.page}"]`);
+          const mobileText = (await mobileFallback.innerText()).trim();
+          const mobileBox = await mobileFallback.boundingBox();
+          const mobileStyle = await mobileFallback.evaluate((node) => {
+            const computed = getComputedStyle(node);
+            return { fontSize: computed.fontSize, display: computed.display };
+          });
+          const mobileNameCount = await mobilePage
+            .getByRole("heading", { level: 1, name: mobileText, exact: true })
+            .count();
+          const mobileOverflow = await mobilePage.evaluate(
+            () => document.documentElement.scrollWidth - innerWidth
+          );
+          check(mobileText.length > 0, `${title.page} mobile: fallback has no text`);
+          check(mobileBox && mobileBox.width <= 390 && mobileBox.height >= 24, `${title.page} mobile: fallback box is not readable`);
+          check(parseFloat(mobileStyle.fontSize) >= 20, `${title.page} mobile: fallback font shrank to ${mobileStyle.fontSize}`);
+          check(mobileOverflow <= 1, `${title.page} mobile: fallback causes ${mobileOverflow}px horizontal overflow`);
+          check(mobileNameCount === 1, `${title.page} mobile: fallback H1 name is not exposed exactly once`);
+          await mobilePage.screenshot({
+            path: path.join(SHOTS, `fallback-${title.page}-en-390x600.png`),
+            animations: "disabled"
+          });
+        } finally {
+          await failedMobile.close();
         }
-        check(dark > 200, `${title.page}: failed-image alt text is not visibly rendered`);
-        evidence.push({ title: title.page, alt, copyKey, natural, failedAlt, failedBox, dark });
-        log(`title ${title.page}: loaded/alt/copy-key/accessible-name + failed-image readable fallback OK`);
+
+        evidence.push({
+          title: title.page,
+          alt,
+          copyKey,
+          natural,
+          failedAlt,
+          fallbackText,
+          fallbackStyle,
+          fallbackBox,
+          imageHidden: failedImageBox === null
+        });
+        log(`title ${title.page}: healthy image + hidden fallback; 404 hides image and shows readable DOM fallback (desktop+phone)`);
       } finally {
         await failed.close();
       }
