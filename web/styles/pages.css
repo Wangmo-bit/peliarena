@@ -1061,6 +1061,14 @@ html[lang="en"] .title-lockup__en {
   height: auto;
 }
 
+.art-title-en {
+  display: none;
+  width: auto;
+  max-width: 100%;
+  height: auto;
+  object-fit: contain;
+}
+
 .art-title__text {
   display: none;
 }
@@ -1073,14 +1081,21 @@ html[lang="en"] .art-title {
   display: none;
 }
 
+html[lang="en"] .art-title-en {
+  display: block;
+}
+
 html[lang="en"] .art-title__text {
-  display: inline;
   color: var(--color-ink);
-  font-family: var(--font-hand);
+  font-family: var(--font-body);
   font-size: var(--text-page-title);
-  font-weight: var(--weight-regular);
+  font-weight: var(--weight-semibold);
   line-height: var(--leading-title);
-  letter-spacing: var(--tracking-display);
+  letter-spacing: var(--tracking-body);
+}
+
+html[lang="en"] .art-title__text--fallback {
+  display: inline;
 }
 
 html[lang="en"] .dialog__title--art .art-title__text {
@@ -2826,8 +2841,6 @@ html[lang="en"] .dialog__title--art .art-title__text {
   }
 
   .battle-exit {
-    padding-left: var(--space-md);
-    border-left: var(--border-hairline) solid var(--color-line);
     border-radius: var(--radius-xs);
   }
 
@@ -3448,4 +3461,78 @@ html[lang="en"] .site-footer__motto {
     width: var(--size-feedback-icon);
     height: var(--size-feedback-icon);
   }
+}
+
+/* v1.9 third-round visual pass — generated English page titles and the
+   bilingual ticket titles. These are lettering assets only: all names, stats,
+   prompts and buttons remain DOM/canvas content. The oversized Chinese
+   artwork keeps its role; English image titles sit in the same slots and use
+   their own class so the Chinese artwork selectors and geometry stay intact. */
+.title-lockup__en-art {
+  width: 100%;
+  height: auto;
+  object-fit: contain;
+}
+
+.result__heading .art-title-en {
+  width: min(100%, 34rem);
+}
+
+.leaderboard__intro .art-title-en {
+  width: min(100%, 28rem);
+}
+
+.share__heading .art-title-en--share {
+  width: min(100%, 38rem);
+}
+
+@media (max-width: 48rem) {
+  .result__heading .art-title-en {
+    width: 100%;
+  }
+
+  .leaderboard__intro .art-title-en {
+    width: min(100%, 18rem);
+  }
+
+  .share__heading .art-title-en--share {
+    width: min(100%, 24rem);
+  }
+}
+
+@media (min-width: 48rem) and (max-height: 45rem) {
+  .share__heading .art-title-en--share {
+    width: min(100%, 34rem);
+  }
+}
+
+/* Reserve the lettering box from the asset's real aspect ratio, so a failed
+   image request still shows the browser's readable alt text instead of
+   collapsing the heading. Loaded art keeps exactly the same box. */
+.title-lockup__en-art {
+  aspect-ratio: 1600 / 500;
+}
+
+.result__heading .art-title-en {
+  aspect-ratio: 1600 / 283;
+}
+
+.leaderboard__intro .art-title-en {
+  aspect-ratio: 1600 / 355;
+}
+
+.share__heading .art-title-en--share {
+  aspect-ratio: 1600 / 557;
+}
+
+/* When a title image request fails the browser paints the alt string inside
+   the reserved image box. Use running-copy type for that replacement text so
+   it stays inside the box and remains readable instead of inheriting the huge
+   display-title size and clipping. */
+.art-title-en,
+.title-lockup__en-art {
+  color: var(--color-ink);
+  font-family: var(--font-body);
+  font-size: var(--text-lg);
+  line-height: var(--leading-snug);
 }

@@ -25,18 +25,17 @@
           <svg class="icon icon--sm" aria-hidden="true"><use href="/web/assets/hand/icons.svg#icon-home"></use></svg>
           <span data-i18n="share.home">回到首页</span>
         </a>
+        <button class="link-quiet battle-exit" type="button" data-action="exit-battle">
+          <svg class="icon icon--sm" aria-hidden="true"><use href="/web/assets/hand/icons.svg#icon-arrow-left"></use></svg>
+          <span data-i18n="battle.exit">退出</span>
+        </button>
         <div class="lang-switch" role="group" aria-label="语言" data-i18n-aria="a11y.language">
           <button class="lang-switch__btn is-active" type="button" data-lang="zh" lang="zh-CN" aria-pressed="true">中文</button>
-          <span class="lang-switch__divider" aria-hidden="true"></span>
           <button class="lang-switch__btn" type="button" data-lang="en" lang="en" aria-pressed="false">EN</button>
         </div>
         <button class="music-toggle" id="music-toggle" type="button" aria-pressed="false" aria-disabled="true" aria-label="音乐（后续阶段接入）" data-i18n-aria="a11y.music">
           <svg class="icon icon--md" aria-hidden="true"><use href="/web/assets/hand/icons.svg#icon-music"></use></svg>
           <span class="music-toggle__track" aria-hidden="true"><span class="music-toggle__knob"></span></span>
-        </button>
-        <button class="link-quiet battle-exit" type="button" data-action="exit-battle">
-          <svg class="icon icon--sm" aria-hidden="true"><use href="/web/assets/hand/icons.svg#icon-arrow-left"></use></svg>
-          <span data-i18n="battle.exit">退出</span>
         </button>
       </div>
     </header>
@@ -50,7 +49,9 @@
             <span class="title-lockup__zh">
               <img class="title-lockup__img" src="/web/assets/hand/title.webp" width="666" height="275" alt="鹈鹕大战" data-i18n-alt="home.titleAlt">
             </span>
-            <span class="title-lockup__en" lang="en" data-i18n="home.titleEn">Pelican Battle</span>
+            <span class="title-lockup__en" lang="en">
+              <img class="title-lockup__en-art" src="/web/assets/hand/title-en-v19.webp" width="1600" height="500" alt="Pelican Battle" data-copy-key="home.titleEn">
+            </span>
           </h1>
 
           <p class="tagline">
@@ -202,6 +203,7 @@
           <p class="page-eyebrow" data-i18n="result.badge">本轮完成</p>
           <h1 class="page-title page-title--art" id="result-title">
             <img class="art-title" src="/web/assets/hand/result-title.webp" width="690" height="112" alt="你的最终擂主，揭晓！" data-i18n-alt="result.title">
+            <img class="art-title-en" src="/web/assets/hand/result-title-en-v19.webp" width="1600" height="283" alt="Champion revealed!" data-copy-key="result.title">
             <span class="art-title__text" data-i18n="result.title">你的最终擂主，揭晓！</span>
           </h1>
           <p class="page-sub" id="result-sub"></p>
@@ -276,6 +278,7 @@
             <p class="page-eyebrow" data-i18n="leaderboard.eyebrow">看作品，不看名气</p>
             <h1 class="page-title page-title--art" id="leaderboard-title">
               <img class="art-title" src="/web/assets/hand/ranking-title.webp" width="485" height="118" alt="鹈鹕榜单" data-i18n-alt="leaderboard.title">
+              <img class="art-title-en" src="/web/assets/hand/ranking-title-en-v19.webp" width="1600" height="355" alt="Pelican leaderboard" data-copy-key="leaderboard.title">
               <span class="art-title__text" data-i18n="leaderboard.title">鹈鹕榜单</span>
             </h1>
             <p class="page-sub leaderboard__meta" id="leaderboard-meta">每一票都算数，按统计时间更新。</p>
@@ -329,6 +332,7 @@
               <h1 class="page-title page-title--art share__title" id="share-title">
                 <img class="art-title art-title--share-desktop" src="/web/assets/hand/share-title.webp" width="685" height="270" alt="这只，必须让朋友看看。" data-i18n-alt="share.titleDesktop">
                 <img class="art-title art-title--share-phone" src="/web/assets/hand/phone-share-title.webp" width="600" height="290" alt="把你的选择，带走吧。" data-i18n-alt="share.title">
+                <img class="art-title-en art-title-en--share" src="/web/assets/hand/share-title-en-v19.webp" width="1600" height="557" alt="Show this one to your friends!" data-copy-key="share.titleDesktop">
                 <span class="art-title__text" data-i18n="share.title">把你的选择，带走吧。</span>
               </h1>
               <p class="page-sub" data-i18n="share.sub">保存一张只属于这轮的快照，发给朋友看看。</p>
@@ -423,8 +427,8 @@
           </span>
         </li>
         <li class="rule-row">
-          <span class="rule-row__num" aria-hidden="true"><img src="/web/assets/hand/feedback-4.png" width="160" height="160" alt=""></span>
-          <svg class="rule-row__icon" aria-hidden="true"><use href="/web/assets/hand/icons.svg#icon-bulb"></use></svg>
+          <span class="rule-row__num" aria-hidden="true"><img src="/web/assets/hand/feedback-4-v19.webp" width="160" height="160" alt=""></span>
+          <img class="rule-row__icon" src="/web/assets/hand/feedback-bulb-v19.webp" width="160" height="160" alt="" aria-hidden="true">
           <span class="rule-row__text" data-i18n="rules.rule4">PK过程中不展示模型名称，败者揭晓时展示。</span>
         </li>
       </ol>
@@ -445,7 +449,7 @@
       </button>
       <h2 class="dialog__title dialog__title--art" id="prompt-title">
         <img class="art-title art-title--dialog" src="/web/assets/hand/prompt-title.webp" width="905" height="165" alt="同一道题，公平开骑。" data-i18n-alt="prompt.title">
-        <span class="art-title__text" data-i18n="prompt.title">同一道题，公平开骑。</span>
+        <span class="art-title__text art-title__text--fallback" data-i18n="prompt.title">同一道题，公平开骑。</span>
       </h2>
       <textarea class="prompt__text" id="prompt-text" readonly rows="7" aria-label="提示词内容" data-i18n-aria="prompt.textA11y"></textarea>
       <div class="dialog__actions">
@@ -464,7 +468,7 @@
       </button>
       <h2 class="dialog__title dialog__title--art" id="entry-title">
         <img class="art-title art-title--dialog" src="/web/assets/hand/detail-title.webp" width="345" height="110" alt="鹈鹕详情" data-i18n-alt="entry.dialogTitle">
-        <span class="art-title__text" data-i18n="entry.dialogTitle">鹈鹕详情</span>
+        <span class="art-title__text art-title__text--fallback" data-i18n="entry.dialogTitle">鹈鹕详情</span>
       </h2>
       <span class="dialog__brush" aria-hidden="true"></span>
       <div class="entry-detail">
