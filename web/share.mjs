@@ -1,14 +1,51 @@
 /* P3 share rendering. The server owns the immutable snapshot; this module only
    turns that snapshot into a real canvas PNG and a real QR code. No upload,
-   localStorage or original-device dependency is involved. The card is drawn
-   from theme tokens and the catalogue SVG; the bounded brush titles are used by
-   the DOM page, not pasted into the card as a screenshot. */
+   localStorage or original-device dependency is involved.
+
+   v1.10 ticket direction: the card is a hand-drawn bicycle ticket. It draws the
+   real catalogue SVG (contained, never redrawn), the real display name and the
+   real round wins. Rank, statistics time, prompt version and taglines stay on
+   the page DOM, not in the image. The static Chinese/English ticket title is a
+   required asset; a missing title or brand logo surfaces the existing visible
+   art-error retry. */
 
 import qrcode from "/web/vendor/qrcode.mjs";
 import { artworkUrl } from "./ui.mjs";
 
 const CARD_WIDTH = 900;
 const CARD_HEIGHT = 1260;
+
+/* All coordinates are in the 900 × 1260 output space. Keep the output exactly
+   this size so downloads and every two-line preview agree on one PNG. */
+const TICKET = Object.freeze({
+  x: 42,
+  y: 42,
+  width: CARD_WIDTH - 84,
+  height: CARD_HEIGHT - 84,
+  radius: 28,
+  inset: 22,
+  notchY: 470,
+  notchRadius: 26,
+  insetNotchRadius: 17
+});
+const BRAND_BOX = Object.freeze({ x: 66, y: 58, width: 190, height: 56 });
+const TITLE_BOX = Object.freeze({ x: 120, y: 116, width: 660, height: 306 });
+const ART_BOX = Object.freeze({ x: 120, y: 438, width: 660, height: 372 });
+const BANNER = Object.freeze({
+  left: 78,
+  right: 822,
+  top: 838,
+  bottom: 932,
+  notchLeft: 126,
+  notchRight: 774,
+  midY: 885
+});
+const WINS = Object.freeze({ cx: 450, cy: 1042, rx: 180, ry: 52 });
+const TITLE_ASSETS = Object.freeze({
+  zh: "/web/assets/hand/card-title-zh-v19.webp",
+  en: "/web/assets/hand/card-title-en-v19.webp"
+});
+const BRAND_ASSET = "/web/assets/hand/logo-transparent-v19.webp";
 
 export class ShareRenderError extends Error {
   constructor(kind, message) {
@@ -72,14 +109,26 @@ function firstFontFamily(stack) {
   return (match?.[1] || match?.[2] || match?.[3] || "").trim();
 }
 
-function roundRect(ctx, x, y, width, height, radius) {
-  const r = Math.min(radius, width / 2, height / 2);
+/* Ticket outline with a shallow notch cut into both long edges. The same path
+   is used for the warm paper fill, the ink outline and the inset dashed line,
+   so the perforation stays aligned at every size. */
+function ticketPath(ctx, x, y, width, height, radius, notchY, notchRadius) {
+  const right = x + width;
+  const bottom = y + height;
   ctx.beginPath();
-  ctx.moveTo(x + r, y);
-  ctx.arcTo(x + width, y, x + width, y + height, r);
-  ctx.arcTo(x + width, y + height, x, y + height, r);
-  ctx.arcTo(x, y + height, x, y, r);
-  ctx.arcTo(x, y, x + width, y, r);
+  ctx.moveTo(x + radius, y);
+  ctx.lineTo(right - radius, y);
+  ctx.arcTo(right, y, right, y + radius, radius);
+  ctx.lineTo(right, notchY - notchRadius);
+  ctx.arc(right, notchY, notchRadius, -Math.PI / 2, Math.PI / 2, true);
+  ctx.lineTo(right, bottom - radius);
+  ctx.arcTo(right, bottom, right - radius, bottom, radius);
+  ctx.lineTo(x + radius, bottom);
+  ctx.arcTo(x, bottom, x, bottom - radius, radius);
+  ctx.lineTo(x, notchY + notchRadius);
+  ctx.arc(x, notchY, notchRadius, Math.PI / 2, -Math.PI / 2, true);
+  ctx.lineTo(x, y + radius);
+  ctx.arcTo(x, y, x + radius, y, radius);
   ctx.closePath();
 }
 
@@ -170,7 +219,7 @@ function drawCrown(ctx, x, y, size, color) {
   ctx.save();
   ctx.translate(x, y);
   ctx.strokeStyle = color;
-  ctx.lineWidth = Math.max(3, size * 0.08);
+  ctx.lineWidth = Math.max(2, size * 0.11);
   ctx.lineJoin = "round";
   ctx.lineCap = "round";
   ctx.beginPath();
@@ -193,15 +242,15 @@ function drawCrown(ctx, x, y, size, color) {
 function drawSun(ctx, x, y, radius, color) {
   ctx.save();
   ctx.strokeStyle = color;
-  ctx.lineWidth = 4;
+  ctx.lineWidth = 3;
   ctx.lineCap = "round";
   ctx.beginPath();
-  ctx.arc(x, y, radius * 0.58, 0, Math.PI * 2);
+  ctx.arc(x, y, radius * 0.56, 0, Math.PI * 2);
   ctx.stroke();
-  for (let i = 0; i < 10; i += 1) {
-    const angle = (Math.PI * 2 * i) / 10;
-    const inner = radius * 0.8;
-    const outer = radius + (i % 2 === 0 ? radius * 0.24 : 0);
+  for (let index = 0; index < 8; index += 1) {
+    const angle = (Math.PI * 2 * index) / 8;
+    const inner = radius * 0.76;
+    const outer = radius + (index % 2 === 0 ? radius * 0.28 : 0);
     ctx.beginPath();
     ctx.moveTo(x + Math.cos(angle) * inner, y + Math.sin(angle) * inner);
     ctx.lineTo(x + Math.cos(angle) * outer, y + Math.sin(angle) * outer);
@@ -210,39 +259,19 @@ function drawSun(ctx, x, y, radius, color) {
   ctx.restore();
 }
 
-function drawConfetti(ctx, colors) {
-  const pieces = [
-    [82, 360, -0.5, 26, 8, colors.blue],
-    [810, 330, 0.7, 24, 8, colors.yellow],
-    [60, 690, 1.1, 34, 7, colors.yellow],
-    [840, 640, -0.9, 28, 7, colors.blue],
-    [120, 870, 0.4, 22, 7, colors.blue],
-    [780, 830, -0.3, 30, 8, colors.yellow],
-    [150, 250, 0.9, 18, 6, colors.yellow],
-    [740, 250, -0.8, 18, 6, colors.blue]
-  ];
-  for (const [x, y, rotation, width, height, color] of pieces) {
-    ctx.save();
-    ctx.translate(x, y);
-    ctx.rotate(rotation);
-    ctx.fillStyle = color;
-    ctx.fillRect(-width / 2, -height / 2, width, height);
-    ctx.restore();
-  }
-}
-
 function drawStar(ctx, x, y, radius, color) {
   ctx.save();
   ctx.translate(x, y);
   ctx.strokeStyle = color;
   ctx.lineWidth = 2.5;
+  ctx.lineJoin = "round";
   ctx.beginPath();
-  for (let i = 0; i < 10; i += 1) {
-    const angle = -Math.PI / 2 + (Math.PI * i) / 5;
-    const r = i % 2 === 0 ? radius : radius * 0.45;
-    const px = Math.cos(angle) * r;
-    const py = Math.sin(angle) * r;
-    if (i === 0) ctx.moveTo(px, py);
+  for (let index = 0; index < 10; index += 1) {
+    const angle = -Math.PI / 2 + (Math.PI * index) / 5;
+    const step = index % 2 === 0 ? radius : radius * 0.45;
+    const px = Math.cos(angle) * step;
+    const py = Math.sin(angle) * step;
+    if (index === 0) ctx.moveTo(px, py);
     else ctx.lineTo(px, py);
   }
   ctx.closePath();
@@ -250,22 +279,265 @@ function drawStar(ctx, x, y, radius, color) {
   ctx.restore();
 }
 
-async function drawArt(ctx, artUrl, x, y, maxWidth, maxHeight) {
-  const image = await loadArt(artUrl);
+function drawCloud(ctx, x, y, scale, color) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 3;
+  ctx.lineCap = "round";
+  ctx.beginPath();
+  ctx.moveTo(-48 * scale, 10 * scale);
+  ctx.quadraticCurveTo(-58 * scale, -8 * scale, -34 * scale, -12 * scale);
+  ctx.quadraticCurveTo(-28 * scale, -36 * scale, 0, -28 * scale);
+  ctx.quadraticCurveTo(20 * scale, -48 * scale, 38 * scale, -24 * scale);
+  ctx.quadraticCurveTo(62 * scale, -20 * scale, 54 * scale, 8 * scale);
+  ctx.lineTo(-48 * scale, 10 * scale);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawSwoosh(ctx, x, y, width, color, flip = 1) {
+  ctx.save();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 4;
+  ctx.lineCap = "round";
+  ctx.beginPath();
+  ctx.moveTo(x, y);
+  ctx.quadraticCurveTo(x + width / 2, y - 12 * flip, x + width, y);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawConfettiDash(ctx, x, y, rotation, width, color) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(rotation);
+  ctx.fillStyle = color;
+  ctx.fillRect(-width / 2, -4, width, 8);
+  ctx.restore();
+}
+
+/* Small laurel sprigs around the single wins badge. Gold leaves are decoration;
+   the label and the number stay real canvas text. */
+function drawLaurel(ctx, side, colors) {
+  const mirror = side === "left" ? -1 : 1;
+  const baseX = 450 + mirror * 192;
+  const baseY = 1084;
+  ctx.save();
+  ctx.strokeStyle = colors.yellow;
+  ctx.fillStyle = colors.yellow;
+  ctx.lineWidth = 4;
+  ctx.lineCap = "round";
+  ctx.beginPath();
+  ctx.moveTo(baseX, baseY);
+  ctx.quadraticCurveTo(baseX + mirror * 34, baseY - 34, baseX + mirror * 58, baseY - 62);
+  ctx.stroke();
+  for (let index = 0; index < 4; index += 1) {
+    const t = 0.22 + index * 0.2;
+    const cx = baseX + mirror * (28 + index * 9);
+    const cy = baseY - 18 - t * 56;
+    const angle = mirror * (-0.82 + index * 0.24);
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(angle);
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 14, 6, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+  ctx.restore();
+}
+
+function containRect(image, x, y, maxWidth, maxHeight, { bottom = false } = {}) {
   const scale = Math.min(maxWidth / image.naturalWidth, maxHeight / image.naturalHeight);
   const width = image.naturalWidth * scale;
   const height = image.naturalHeight * scale;
-  ctx.drawImage(image, x + (maxWidth - width) / 2, y + maxHeight - height, width, height);
+  return {
+    x: x + (maxWidth - width) / 2,
+    y: bottom ? y + maxHeight - height : y + (maxHeight - height) / 2,
+    width,
+    height
+  };
 }
 
-function fitFont(ctx, text, baseSize, maxWidth, family, weight = 400) {
+function drawImageRect(ctx, image, rect) {
+  ctx.drawImage(image, rect.x, rect.y, rect.width, rect.height);
+}
+
+function fitFont(ctx, text, baseSize, maxWidth, family, weight = 400, minSize = 18) {
   let size = baseSize;
-  while (size > 18) {
+  while (size > minSize) {
     ctx.font = `${weight} ${size}px ${family}`;
     if (ctx.measureText(text).width <= maxWidth) break;
     size -= 2;
   }
   return size;
+}
+
+/* Greedy grapheme wrapping with a preferred break at the last space. It keeps
+   every character so CJK names and names without spaces can still wrap into a
+   readable two-line banner instead of being clipped. */
+function wrapCanvasText(ctx, text, maxWidth) {
+  if (ctx.measureText(text).width <= maxWidth) return [text];
+  const characters = [...String(text)];
+  const lines = [];
+  let line = "";
+  for (const character of characters) {
+    const candidate = line + character;
+    if (line && ctx.measureText(candidate).width > maxWidth) {
+      const space = line.lastIndexOf(" ");
+      if (space > 0 && character !== " ") {
+        lines.push(line.slice(0, space + 1));
+        line = line.slice(space + 1) + character;
+      } else {
+        lines.push(line);
+        line = character;
+      }
+    } else {
+      line = candidate;
+    }
+  }
+  if (line) lines.push(line);
+  return lines;
+}
+
+/* Prefer a word-boundary split that keeps both lines within the banner. This
+   lets a long real name stay at a larger, readable size instead of shrinking
+   until the greedy wrap happens to produce two lines. The two lines always
+   concatenate back to the exact original string. */
+function balancedSplit(ctx, characters, maxWidth, indexes) {
+  let best = null;
+  for (const index of indexes) {
+    if (index <= 0 || index >= characters.length) continue;
+    const lines = [characters.slice(0, index).join(""), characters.slice(index).join("")];
+    const widths = lines.map((line) => ctx.measureText(line).width);
+    if (widths.some((width) => width > maxWidth)) continue;
+    const score = Math.max(...widths);
+    if (!best || score < best.score) best = { score, lines };
+  }
+  return best?.lines ?? null;
+}
+
+/* The banner keeps one line for normal model names and at most two lines for
+   very long names. Word breaks are preferred; a balanced character split is
+   the fallback. If even the two-line floor would overflow, split the name into
+   two halves and fit each half; the whole real name is always printed, never
+   an ellipsis or a clipped tail. */
+function layoutName(ctx, text, maxWidth, family) {
+  const characters = [...String(text)];
+  const spaceIndexes = [];
+  for (let index = 1; index < characters.length; index += 1) {
+    if (characters[index - 1] === " " || characters[index] === " ") spaceIndexes.push(index);
+  }
+  for (let size = 52; size >= 24; size -= 2) {
+    ctx.font = `600 ${size}px ${family}`;
+    const lines = wrapCanvasText(ctx, text, maxWidth);
+    if (lines.length <= 2) return { size, lines };
+    const byWord = balancedSplit(ctx, characters, maxWidth, spaceIndexes);
+    if (byWord) return { size, lines: byWord };
+    const byCharacter = balancedSplit(ctx, characters, maxWidth, characters.keys());
+    if (byCharacter) return { size, lines: byCharacter };
+  }
+  const middle = Math.ceil(characters.length / 2);
+  const halves = [characters.slice(0, middle).join(""), characters.slice(middle).join("")];
+  let size = 24;
+  for (const half of halves) {
+    size = Math.min(size, fitFont(ctx, half, 24, maxWidth, family, 600, 14));
+  }
+  ctx.font = `600 ${size}px ${family}`;
+  return { size, lines: halves };
+}
+
+function drawNameBanner(ctx, name, colors) {
+  ctx.save();
+  ctx.fillStyle = colors.yellow;
+  ctx.beginPath();
+  ctx.moveTo(BANNER.left, BANNER.top);
+  ctx.lineTo(BANNER.right, BANNER.top);
+  ctx.lineTo(BANNER.notchRight, BANNER.midY);
+  ctx.lineTo(BANNER.right, BANNER.bottom);
+  ctx.lineTo(BANNER.left, BANNER.bottom);
+  ctx.lineTo(BANNER.notchLeft, BANNER.midY);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = colors.ink;
+  ctx.lineWidth = 2.5;
+  ctx.lineJoin = "round";
+  ctx.stroke();
+  ctx.restore();
+
+  drawCrown(ctx, 144, BANNER.midY, 28, colors.ink);
+  drawCrown(ctx, 756, BANNER.midY, 28, colors.ink);
+
+  const layout = layoutName(ctx, name, 548, colors.body);
+  ctx.save();
+  ctx.fillStyle = colors.ink;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.font = `600 ${layout.size}px ${colors.body}`;
+  const lineHeight = layout.size * 1.04;
+  const firstY = BANNER.midY - ((layout.lines.length - 1) * lineHeight) / 2;
+  layout.lines.forEach((line, index) => {
+    ctx.fillText(line, 450, firstY + index * lineHeight);
+  });
+  ctx.restore();
+}
+
+function drawWinsArea(ctx, label, value, colors) {
+  drawLaurel(ctx, "left", colors);
+  drawLaurel(ctx, "right", colors);
+
+  ctx.save();
+  ctx.strokeStyle = colors.blue;
+  ctx.globalAlpha = 0.42;
+  ctx.lineWidth = 9;
+  ctx.beginPath();
+  ctx.ellipse(WINS.cx, WINS.cy, WINS.rx, WINS.ry, 0, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.globalAlpha = 1;
+  ctx.strokeStyle = colors.lineStrong;
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.ellipse(WINS.cx + 1.5, WINS.cy - 1, WINS.rx + 1, WINS.ry + 1, 0, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.restore();
+
+  ctx.save();
+  ctx.textBaseline = "middle";
+  ctx.textAlign = "left";
+  let labelSize = 30;
+  let valueSize = 62;
+  let gap = 14;
+  const maxWidth = 286;
+  let labelWidth = 0;
+  let valueWidth = 0;
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    ctx.font = `600 ${labelSize}px ${colors.body}`;
+    labelWidth = ctx.measureText(label).width;
+    ctx.font = `700 ${valueSize}px ${colors.body}`;
+    valueWidth = ctx.measureText(value).width;
+    const total = labelWidth + gap + valueWidth;
+    if (total <= maxWidth) break;
+    const factor = maxWidth / total;
+    labelSize = Math.max(22, Math.floor(labelSize * factor));
+    valueSize = Math.max(42, Math.floor(valueSize * factor));
+    gap = Math.max(8, Math.floor(gap * factor));
+  }
+  const total = labelWidth + gap + valueWidth;
+  const startX = WINS.cx - total / 2;
+  ctx.font = `600 ${labelSize}px ${colors.body}`;
+  ctx.fillStyle = colors.inkSoft;
+  ctx.fillText(label, startX, WINS.cy);
+  ctx.font = `700 ${valueSize}px ${colors.body}`;
+  ctx.fillStyle = colors.blue;
+  ctx.fillText(value, startX + labelWidth + gap, WINS.cy);
+  ctx.restore();
+
+  drawStar(ctx, 450, 1158, 15, colors.yellow);
+  drawConfettiDash(ctx, 342, 1154, -0.42, 28, colors.blue);
+  drawConfettiDash(ctx, 558, 1156, 0.46, 28, colors.blue);
+  drawConfettiDash(ctx, 208, 1002, -0.5, 26, colors.yellow);
+  drawConfettiDash(ctx, 692, 1000, 0.5, 26, colors.yellow);
 }
 
 function fontSourceUrl(family) {
@@ -353,247 +625,152 @@ async function ensureHandFont(sampleText) {
 /**
  * Draw the immutable snapshot into an offscreen canvas. The caller owns the
  * canvas and only publishes the resulting PNG once this promise resolves.
- * Font and artwork failures reject instead of drawing a placeholder card.
+ * Font, champion-artwork, required ticket-title and required brand-logo
+ * failures reject instead of drawing a placeholder card; the caller shows the
+ * existing retry.
  */
 export async function drawShareCanvas(canvas, snapshot, token, { t, lang = "zh" } = {}) {
   if (!snapshot?.champion) throw new ShareRenderError("snapshot", "snapshot has no champion");
   if (typeof t !== "function") throw new TypeError("translate function is required");
   const translate = t;
-  const stats = statsParts(snapshot.statsAt, lang);
   const englishCard = lang === "en";
-  /* The hand font is only used for the Chinese brush title/tagline. English
-     titles and all Latin model names, numbers and times use the readable body
-     stack so the card survives being viewed as a phone-sized preview. */
-  const hand = englishCard
-    ? null
-    : await ensureHandFont(
-        [
-          translate("share.cardTitleLine1", {}, lang),
-          translate("share.cardTitleLine2", {}, lang),
-          translate("share.cardTagline", {}, lang)
-        ].join(" ")
-      );
+  const cardTitle = translate("share.cardTitle", {}, lang);
+  const winsLabel = translate("share.roundWins", {}, lang);
+  const name = displayChampionName(snapshot.champion.name, { mode: snapshot.mode });
 
-  const dpr = Math.min(2, window.devicePixelRatio || 1);
-  const width = CARD_WIDTH;
-  const height = CARD_HEIGHT;
-  canvas.width = Math.round(width * dpr);
-  canvas.height = Math.round(height * dpr);
+  /* The page's hand-drawn face remains the established Chinese typography
+     preflight: a slow/broken woff2 must surface the existing retry instead of
+     publishing a card while the page's hand assets are unavailable. The ticket
+     lettering itself is a static A asset, so English does not need this gate. */
+  if (!englishCard) {
+    await ensureHandFont([cardTitle, winsLabel, name].join(" "));
+  }
+
+  const [brandLogo, titleAsset, art] = await Promise.all([
+    /* Required assets: a missing/broken brand or title must surface the
+       existing visible error/retry path instead of a silently unbranded or
+       untitled card. */
+    loadArt(BRAND_ASSET),
+    loadArt(TITLE_ASSETS[englishCard ? "en" : "zh"]),
+    loadArt(snapshot.champion.artUrl)
+  ]);
+
+  canvas.width = CARD_WIDTH;
+  canvas.height = CARD_HEIGHT;
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("canvas 2d unavailable");
-  ctx.scale(dpr, dpr);
 
   const paper = cssValue("--color-paper") || "#f6fafd";
   const warm = cssValue("--color-paper-warm") || "#fffdf7";
   const ink = cssValue("--color-ink") || "#132c59";
   const inkSoft = cssValue("--color-ink-soft") || "#405a7e";
-  const inkMuted = cssValue("--color-ink-muted") || "#6f849e";
   const blue = cssValue("--color-blue") || "#2764e7";
+  const blueSoft = cssValue("--color-blue-soft") || "#e2ebfc";
   const yellow = cssValue("--color-yellow") || "#fecf55";
-  const line = cssValue("--color-line") || "#c6d3e3";
   const lineStrong = cssValue("--color-line-strong") || "#8da4c1";
   const body = cssValue("--font-body") || "sans-serif";
-  const colors = { paper, warm, ink, inkSoft, inkMuted, blue, yellow, line, lineStrong, hand, body };
+  const colors = { paper, warm, ink, inkSoft, blue, blueSoft, yellow, lineStrong, body };
 
-  // Page paper behind the slightly rotated card.
   ctx.fillStyle = paper;
-  ctx.fillRect(0, 0, width, height);
+  ctx.fillRect(0, 0, CARD_WIDTH, CARD_HEIGHT);
 
-  ctx.save();
-  ctx.translate(width / 2, height / 2);
-  ctx.rotate(-0.012);
-  ctx.translate(-width / 2, -height / 2);
-
-  // Paper card + double hand-drawn border.
+  // Warm ticket paper and the perforated outline.
   ctx.fillStyle = warm;
-  roundRect(ctx, 24, 24, width - 48, height - 48, 18);
+  ticketPath(
+    ctx,
+    TICKET.x,
+    TICKET.y,
+    TICKET.width,
+    TICKET.height,
+    TICKET.radius,
+    TICKET.notchY,
+    TICKET.notchRadius
+  );
   ctx.fill();
   ctx.strokeStyle = ink;
   ctx.lineWidth = 4;
   ctx.lineJoin = "round";
   ctx.stroke();
-  ctx.strokeStyle = lineStrong;
+  ctx.globalAlpha = 0.35;
   ctx.lineWidth = 1.5;
-  ctx.setLineDash([7, 9]);
-  roundRect(ctx, 44, 44, width - 88, height - 88, 12);
+  ticketPath(
+    ctx,
+    TICKET.x + 1,
+    TICKET.y + 1,
+    TICKET.width - 2,
+    TICKET.height - 2,
+    TICKET.radius - 1,
+    TICKET.notchY,
+    TICKET.notchRadius
+  );
+  ctx.stroke();
+  ctx.globalAlpha = 1;
+  const insetX = TICKET.x + TICKET.inset;
+  const insetY = TICKET.y + TICKET.inset;
+  ctx.strokeStyle = lineStrong;
+  ctx.lineWidth = 2;
+  ctx.setLineDash([9, 8]);
+  ticketPath(
+    ctx,
+    insetX,
+    insetY,
+    TICKET.width - TICKET.inset * 2,
+    TICKET.height - TICKET.inset * 2,
+    TICKET.radius - 8,
+    TICKET.notchY,
+    TICKET.insetNotchRadius
+  );
   ctx.stroke();
   ctx.setLineDash([]);
 
-  drawConfetti(ctx, colors);
-  drawSun(ctx, width - 175, 360, 58, yellow);
-  drawStar(ctx, 84, 610, 18, blue);
-  drawStar(ctx, 806, 720, 15, yellow);
+  // Brand logo (one only): A's original transparent wordmark + pelican lockup.
+  // No second hand-written wordmark, no duplicate mark and no paper patch.
+  const brandRect = containRect(
+    brandLogo,
+    BRAND_BOX.x,
+    BRAND_BOX.y,
+    BRAND_BOX.width,
+    BRAND_BOX.height
+  );
+  drawImageRect(ctx, brandLogo, brandRect);
 
-  // Logo + hand lettering top strip.
-  try {
-    const logo = await loadArt("/web/assets/hand/logo.webp");
-    ctx.drawImage(logo, 72, 66, 184, 55);
-  } catch (error) {
-    throw error instanceof ShareRenderError
-      ? error
-      : new ShareRenderError("art", "logo failed to load");
-  }
-  ctx.fillStyle = blue;
-  ctx.textAlign = "right";
-  ctx.font = englishCard ? `600 20px ${body}` : `400 22px ${hand}`;
-  ctx.fillText(translate("share.cardTagline", {}, lang), width - 76, 104);
-  ctx.textAlign = "left";
+  // Static ticket title. It carries only lettering/crown/sparks; the champion
+  // artwork, name and wins are always drawn separately from the snapshot.
+  const titleRect = containRect(
+    titleAsset,
+    TITLE_BOX.x,
+    TITLE_BOX.y,
+    TITLE_BOX.width,
+    TITLE_BOX.height
+  );
+  drawImageRect(ctx, titleAsset, titleRect);
 
-  // Card title: two brush lines for Chinese, a clear bold body face for the
-  // English title. The yellow sweep and crown stay hand-drawn decorations.
-  const titleFamily = englishCard ? body : hand;
-  const titleWeight = englishCard ? 700 : 400;
-  const line1 = translate("share.cardTitleLine1", {}, lang);
-  const titleLine2 = translate("share.cardTitleLine2", {}, lang);
-  let titleSize = englishCard ? 68 : 84;
-  titleSize = fitFont(ctx, line1, titleSize, 700, titleFamily, titleWeight);
-  titleSize = fitFont(ctx, titleLine2, titleSize, 700, titleFamily, titleWeight);
-  ctx.fillStyle = ink;
-  ctx.font = `${titleWeight} ${titleSize}px ${titleFamily}`;
-  ctx.fillText(line1, 72, 242);
-  ctx.font = `${titleWeight} ${titleSize}px ${titleFamily}`;
-  ctx.fillText(titleLine2, 72, 336);
-  drawCrown(ctx, 72 + ctx.measureText(titleLine2).width + 30, 306, 42, yellow);
-  ctx.strokeStyle = yellow;
-  ctx.lineWidth = 11;
-  ctx.lineCap = "round";
-  ctx.beginPath();
-  ctx.moveTo(80, 356);
-  ctx.quadraticCurveTo(280, 372, 480, 354);
-  ctx.stroke();
-
-  // Champion artwork: always the actual catalogue SVG, contained and bottom
-  // aligned, never a fixed brand pelican standing in for the winner.
-  const artX = 90;
-  const artY = 376;
-  const artWidth = width - 180;
-  const artHeight = 520;
-  await drawArt(ctx, snapshot.champion.artUrl, artX, artY, artWidth, artHeight);
-  ctx.strokeStyle = yellow;
-  ctx.lineWidth = 7;
-  ctx.beginPath();
-  ctx.moveTo(140, artY + artHeight - 7);
-  ctx.quadraticCurveTo(300, artY + artHeight + 8, 480, artY + artHeight - 3);
-  ctx.stroke();
-
-  // Yellow name ribbon.
+  // The artwork stage is open paper, not a fixed illustration. Decorations sit
+  // behind the real SVG and cannot replace any part of it.
+  drawSun(ctx, 790, 490, 28, yellow);
+  drawCloud(ctx, 158, 500, 0.9, lineStrong);
+  drawCloud(ctx, 750, 650, 0.82, lineStrong);
+  drawSwoosh(ctx, 162, 776, 96, blueSoft, -1);
+  drawConfettiDash(ctx, 168, 700, -0.5, 26, blue);
+  drawConfettiDash(ctx, 132, 742, 0.5, 18, yellow);
   ctx.save();
-  ctx.translate(width / 2, 956);
-  ctx.rotate(-0.008);
-  ctx.fillStyle = yellow;
+  ctx.fillStyle = blueSoft;
   ctx.beginPath();
-  ctx.moveTo(-386, -30);
-  ctx.lineTo(386, -26);
-  ctx.lineTo(378, 30);
-  ctx.lineTo(-378, 26);
-  ctx.closePath();
+  ctx.ellipse(450, 812, 186, 11, 0, 0, Math.PI * 2);
   ctx.fill();
   ctx.restore();
-  drawCrown(ctx, 118, 956, 34, ink);
-  drawCrown(ctx, width - 118, 952, 34, ink);
-  ctx.fillStyle = ink;
-  ctx.textAlign = "center";
-  const name = displayChampionName(snapshot.champion.name, { mode: snapshot.mode });
-  const nameSize = fitFont(ctx, name, 46, 600, body, 600);
-  ctx.font = `600 ${nameSize}px ${body}`;
-  ctx.fillText(name, width / 2, 974);
-  ctx.textAlign = "left";
+  const artRect = containRect(art, ART_BOX.x, ART_BOX.y, ART_BOX.width, ART_BOX.height, {
+    bottom: true
+  });
+  drawImageRect(ctx, art, artRect);
 
-  // Three real stats: actual round wins, rank at statistics time and the one
-  // full server statsAt field (date + time + UTC+8). The time lives in this
-  // single field, so the footer no longer repeats it and no prompt version is
-  // printed anywhere on the card.
-  const statsY = 1024;
-  const columns = [
-    {
-      x: 150,
-      label: translate("share.roundWins", {}, lang),
-      value: String(snapshot.roundWins),
-      color: blue,
-      size: 50
-    },
-    {
-      x: 450,
-      label: translate("share.siteRank", {}, lang),
-      value: String(snapshot.siteRank),
-      color: ink,
-      size: 50
-    },
-    {
-      x: 720,
-      label: translate("share.statsAt", {}, lang),
-      lines: [
-        { value: stats.day, size: 28, weight: 600 },
-        { value: stats.time, size: 44, weight: 700 }
-      ],
-      color: ink
-    }
-  ];
-  ctx.textAlign = "center";
-  for (const column of columns) {
-    /* The card is 900px wide but often viewed at ~354px, so 20px labels were
-       only ~7.9 CSS px on screen. Keep the base at 30px and fit within the
-       240px column so Chinese/English labels stay readable without crossing
-       the column edge. */
-    const labelSize = fitFont(ctx, column.label, 30, 240, body, 500);
-    ctx.fillStyle = inkSoft;
-    ctx.font = `500 ${labelSize}px ${body}`;
-    ctx.fillText(column.label, column.x, statsY);
-    ctx.fillStyle = column.color;
-    if (column.lines) {
-      column.lines.forEach((line, index) => {
-        const valueSize = fitFont(ctx, line.value, line.size, 240, body, line.weight);
-        ctx.font = `${line.weight} ${valueSize}px ${body}`;
-        ctx.fillText(line.value, column.x, statsY + (index === 0 ? 48 : 96));
-      });
-    } else {
-      const valueSize = fitFont(ctx, column.value, column.size, 240, body, 700);
-      ctx.font = `700 ${valueSize}px ${body}`;
-      ctx.fillText(column.value, column.x, statsY + 62);
-    }
-  }
-  ctx.strokeStyle = line;
-  ctx.lineWidth = 1.5;
-  for (const x of [300, 600]) {
-    ctx.beginPath();
-    ctx.moveTo(x, statsY - 21);
-    ctx.lineTo(x, statsY + 101);
-    ctx.stroke();
-  }
-  ctx.textAlign = "left";
+  // Real display name on the yellow banner.
+  drawNameBanner(ctx, name, colors);
 
-  // Footer: wordmark and the honest mode note only. The full stats time appears
-  // once in the stats bar above; no version or duplicate timestamp here.
-  ctx.strokeStyle = line;
-  ctx.lineWidth = 1.5;
-  ctx.beginPath();
-  ctx.moveTo(72, 1138);
-  ctx.lineTo(width - 72, 1138);
-  ctx.stroke();
-  ctx.fillStyle = ink;
-  ctx.font = englishCard ? `600 22px ${body}` : `400 24px ${hand}`;
-  ctx.fillText(translate("share.cardTagline", {}, lang), 74, 1174);
-  try {
-    const logo = await loadArt("/web/assets/hand/logo.webp");
-    ctx.drawImage(logo, width - 246, 1150, 172, 51);
-  } catch (error) {
-    throw error instanceof ShareRenderError
-      ? error
-      : new ShareRenderError("art", "logo failed to load");
-  }
-  const cardNote = translate(
-    snapshot.mode === "demo" ? "share.demoNote" : "share.liveNote",
-    {},
-    lang
-  );
-  if (cardNote) {
-    ctx.fillStyle = inkMuted;
-    ctx.font = `400 15px ${body}`;
-    ctx.fillText(cardNote, 74, 1220);
-  }
+  // Exactly one real data field besides the name: this round's wins.
+  drawWinsArea(ctx, winsLabel, String(snapshot.roundWins), colors);
 
-  ctx.restore();
-  return { width, height, dpr, qrUrl: shareUrl(token) };
+  return { width: CARD_WIDTH, height: CARD_HEIGHT, qrUrl: shareUrl(token) };
 }
 
 /**
