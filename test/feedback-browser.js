@@ -12,8 +12,9 @@
  * - multi-version meta: the UI shows/copies/starts only versions[0]
  * - Chinese prompt shows/copies the canonical text; English shows/copies the
  *   faithful translation only on an exact full canonical match. A changed
- *   prompt is shown/copied untranslated with an explicit no-translation label,
- *   including a real clipboard-write failure that exercises execCommand.
+ *   prompt is shown/copied untranslated with an explicit no-translation label;
+ *   a non-Chinese unknown prompt in Chinese UI is marked as the raw original.
+ *   A real clipboard-write failure exercises execCommand.
  * - legacy immutable demo share JSON stays byte-identical; old "Demo Sample A"
  *   is mapped to the v1.7 display alias only while rendering the PNG
  * - no visible/aria "demo/self-drawn/not a real ranking" wording
@@ -776,7 +777,7 @@ async function main() {
       check(promptEn.noteVisible, "the English prompt dialog does not label the translation");
       check(
         /English translation for readability/i.test(promptEn.noteText) &&
-          /canonical evaluation input/i.test(promptEn.noteText),
+          /canonical source/i.test(promptEn.noteText),
         `the translation label is not explicit: ${promptEn.noteText}`
       );
       check(
@@ -907,6 +908,68 @@ async function main() {
         await noDemoWording(unknown.page, "unknown prompt dialog");
       } finally {
         await unknown.context.close();
+      }
+
+      /* An unknown English canonical prompt in the Chinese UI must say it is
+         showing the original, not pass it off as a Chinese translation. */
+      const unknownEnglishPrompt =
+        "Draw a pelican riding a bicycle with no background or extra scenery.";
+      const unknownZhMeta = JSON.parse(JSON.stringify(meta));
+      unknownZhMeta.versions[0].prompt = unknownEnglishPrompt;
+      const unknownZh = await newPage(browser, origin, {
+        clipboard: true,
+        viewport: { width: 1440, height: 900 },
+        initScript: () => localStorage.setItem("peliarena.lang", "zh")
+      });
+      try {
+        await unknownZh.page.route(/\/api\/meta$/, (route) =>
+          route.fulfill({
+            status: 200,
+            contentType: "application/json",
+            body: JSON.stringify(unknownZhMeta)
+          })
+        );
+        await unknownZh.page.goto(`${origin}/#/prompt`, { waitUntil: "domcontentloaded" });
+        await unknownZh.page.waitForFunction(
+          (expected) =>
+            document.querySelector("#prompt-dialog")?.open &&
+            document.querySelector("#prompt-text")?.value === expected,
+          unknownEnglishPrompt,
+          { timeout: 20000 }
+        );
+        const promptUnknownZh = await readPromptState(unknownZh.page);
+        check(
+          promptUnknownZh.value === unknownEnglishPrompt,
+          "the Chinese UI did not show the unknown English original"
+        );
+        check(
+          promptUnknownZh.noteVisible &&
+            promptUnknownZh.noteText.includes("当前显示原始提示词") &&
+            !/No English translation/i.test(promptUnknownZh.noteText),
+          `the Chinese UI did not mark the raw original: ${promptUnknownZh.noteText}`
+        );
+        check(
+          promptUnknownZh.describedBy === "prompt-translation-note",
+          "the Chinese raw-original label is not linked to the textarea"
+        );
+        check(promptUnknownZh.noteTabIndex < 0, "the Chinese raw-original label joined the tab order");
+        await unknownZh.page.evaluate(() =>
+          navigator.clipboard.writeText("PELIARENA_CLIP_SENTINEL")
+        );
+        await unknownZh.page.click('[data-action="copy-prompt"]');
+        await waitForToast(unknownZh.page, "提示词已复制");
+        const copiedUnknownZh = await unknownZh.page.evaluate(() => navigator.clipboard.readText());
+        check(
+          copiedUnknownZh === unknownEnglishPrompt,
+          "the Chinese UI copied something other than the displayed raw original"
+        );
+        check(
+          copiedUnknownZh !== ENGLISH_PROMPT,
+          "the Chinese UI copied the known English translation for an unknown prompt"
+        );
+        await noDemoWording(unknownZh.page, "Chinese unknown prompt dialog");
+      } finally {
+        await unknownZh.context.close();
       }
 
       await zh.page.click('[data-lang="zh"]');

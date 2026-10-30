@@ -518,6 +518,10 @@ function syncMusicConfig() {
 
 const PROMPT_NOTE_ID = "prompt-translation-note";
 
+function hasHanText(value) {
+  return /[\u3400-\u9fff]/.test(value);
+}
+
 /* The prompt dialog markup has no note slot by design, so create one once and
    reuse it across language switches, closes and reopens. It is not focusable,
    which keeps dialog focus on the existing close/copy controls. */
@@ -544,14 +548,23 @@ function renderPrompt() {
     getLang() === "en"
       ? t(prompt.hasTranslation ? "prompt.translationNote" : "prompt.untranslatedNote")
       : "";
-  const noteText = [translationNote, liveNote].filter(Boolean).join(" ");
+  /* An unknown non-Chinese canonical prompt is shown in Chinese UI as raw
+     original text, never presented as a Chinese translation. */
+  const originalNote =
+    getLang() === "zh" && !prompt.hasTranslation && !hasHanText(prompt.text)
+      ? t("prompt.originalNote")
+      : "";
+  const noteText = [translationNote, originalNote, liveNote].filter(Boolean).join(" ");
   const note = promptNoteNode();
   if (note) {
     note.textContent = noteText;
     note.hidden = !noteText;
   }
-  if (note && translationNote) promptText.setAttribute("aria-describedby", note.id);
-  else promptText.removeAttribute("aria-describedby");
+  if (note && (translationNote || originalNote)) {
+    promptText.setAttribute("aria-describedby", note.id);
+  } else {
+    promptText.removeAttribute("aria-describedby");
+  }
 }
 
 async function openPromptDialog(trigger = null) {
@@ -989,11 +1002,12 @@ function setShareFailure({ kind, token }) {
 }
 
 /* The page keeps the same snapshot's rank and one full UTC+8 statistics time.
-   Rank 0 is a legal server value in principle, so only a non-number falls back
-   to the explicit not-recorded dash instead of being invented. */
+   The share API only creates snapshots with siteRank >= 1; a missing or
+   out-of-contract value falls back to the explicit dash rather than inventing
+   or normalising a rank. */
 function sharePageMeta(snapshot, lang) {
   const rank =
-    typeof snapshot?.siteRank === "number" && Number.isFinite(snapshot.siteRank)
+    Number.isInteger(snapshot?.siteRank) && snapshot.siteRank >= 1
       ? String(snapshot.siteRank)
       : t("share.rankNotRecorded", {}, lang);
   return t(
